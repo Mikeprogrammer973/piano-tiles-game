@@ -1,0 +1,6 @@
+packages:
+  - "."
+# Only reviewed build helpers may run dependency lifecycle scripts.
+onlyBuiltDependencies:
+  - esbuild
+  - unrs-resolver
