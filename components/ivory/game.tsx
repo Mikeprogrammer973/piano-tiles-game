@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -14,6 +14,7 @@ import type { Difficulty, GameState, Song } from "@/lib/game/types";
 import {
   getChallengeAccuracy,
   getCrowns,
+  getLiveStars,
   getNormalAccuracy,
   getStars,
   getTileExitSeconds,
@@ -25,9 +26,11 @@ import { useProfile } from "@/lib/storage/profile-context";
 import {
   art,
   font,
+  gradients,
+  palette as c,
   formatNumber,
 } from "@/lib/ui/theme";
-import { Brand, Button, Chip, Eyebrow, IconButton, Txt } from "./primitives";
+import { Button, Chip, Gradient, Icon, StarRow, Txt, type IconName } from "./primitives";
 
 export function GameModal({
   song,
@@ -136,6 +139,19 @@ function GameRound({
   const phaseHits = mode === "normal" ? state.judged.size : state.challengeHits;
   const phaseTotal = mode === "normal" ? normalNoteCount : challengeNoteCount;
   const progressPercent = phaseTotal ? (phaseHits / phaseTotal) * 100 : 0;
+  const liveStars = mode === "normal" ? getLiveStars(state, normalNoteCount) : 0;
+  const laneWidth = boardWidth / 4;
+  const beamHeight = boardHeight * 0.34;
+  // Notes sharing one time are a double tile; they get a marker so the pair reads at a glance.
+  const doubleTimes = useMemo(() => {
+    const seen = new Set<number>();
+    const doubled = new Set<number>();
+    for (const note of chart.notes) {
+      if (seen.has(note.time)) doubled.add(note.time);
+      seen.add(note.time);
+    }
+    return doubled;
+  }, [chart]);
   const laneTouches = useRef(new Map<number, { lane: number; isSlide: boolean }>());
   const laneFromX = (pageX: number) => {
     const boardLeft = (width - boardWidth) / 2;
@@ -186,8 +202,13 @@ function GameRound({
     if (!anotherFingerStillOnLane) release(touch.lane, identifier);
     laneTouches.current.delete(identifier);
   };
+  const laneTints = ["#ffffff10", "#00000026", "#ffffff10", "#00000026"];
+  const judgmentColor = state.lastJudgment === "MISS" ? "#ff6f95" : state.lastJudgment === "PERFECT" ? "#ffe45c" : "#7ff3ff";
+  const progressFill = Math.min(100, progressPercent);
+  const markerCount = mode === "normal" ? 3 : 5;
+  const markersLit = mode === "normal" ? liveStars : crowns;
   return (
-    <View style={{ flex: 1, backgroundColor: "#27375f" }}>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
       <View
         onTouchStart={(event) => {
           const changed = Array.from(event.nativeEvent.changedTouches ?? []);
@@ -208,45 +229,54 @@ function GameRound({
         onTouchCancel={() => {
           for (const identifier of laneTouches.current.keys()) endTouch(identifier);
         }}
-        style={{ width: boardWidth, height: boardHeight, alignSelf: "stretch", backgroundColor: "#27375f", overflow: "hidden" }}
+        style={{ width: boardWidth, height: boardHeight, alignSelf: "stretch", backgroundColor: c.background, overflow: "hidden" }}
       >
+        <Gradient colors={gradients.stage} />
         <Image
           source={art[song.artwork]}
           resizeMode="cover"
           pointerEvents="none"
-          style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.28 }}
+          style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.2 }}
         />
-        {["#45a8e995", "#36b9dd91", "#6680df94", "#9165cb94"].map((color, lane) => (
+        <Gradient colors={[`${song.color}40`, "#00000000", "#0a053a99"]} />
+        {laneTints.map((tint, lane) => (
           <View
             key={lane}
             pointerEvents="none"
-            style={{ position: "absolute", left: `${lane * 25}%`, width: "25%", height: "100%", backgroundColor: color, borderRightWidth: lane < 3 ? 1 : 0, borderColor: "#ffffff72" }}
+            style={{ position: "absolute", left: lane * laneWidth, width: laneWidth, height: "100%", backgroundColor: tint, borderLeftWidth: lane > 0 ? 1 : 0, borderColor: "#ffffff2e" }}
           />
         ))}
-        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: targetY - 12, height: 24, backgroundColor: "#ffffff0d" }} />
         <View
           pointerEvents="none"
-          style={{ position: "absolute", left: 0, right: 0, top: targetY - 1, height: 2, backgroundColor: "#ffffff", shadowColor: "#d8f8ff", shadowOpacity: 1, shadowRadius: 12, elevation: 6, zIndex: 4 }}
+          style={{ position: "absolute", left: 0, right: 0, top: targetY - 1, height: 2, backgroundColor: "#ffffff66", zIndex: 2 }}
         />
         {lastFlash && (
           <Animated.View
             pointerEvents="none"
             style={{
               position: "absolute",
-              left: (lastFlash.lane * boardWidth) / 4 + boardWidth / 8 - 26,
-              top: targetY - 10,
-              width: 52,
-              height: 20,
-              borderRadius: 10,
-              backgroundColor: lastFlash.judgment === "MISS" ? "#ff546f" : "#bdffff",
-              shadowColor: lastFlash.judgment === "MISS" ? "#ff3159" : "#00efff",
-              shadowOpacity: 1,
-              shadowRadius: 14,
+              left: lastFlash.lane * laneWidth,
+              width: laneWidth,
+              top: targetY - beamHeight,
+              height: beamHeight + tileHeight / 2,
               opacity: impactOpacity,
-              transform: [{ scale: impactScale }],
-              zIndex: 5,
+              zIndex: 3,
             }}
-          />
+          >
+            <Gradient colors={lastFlash.judgment === "MISS" ? ["#ff3b6b00", "#ff3b6bd9"] : ["#7ff3ff00", "#7ff3ffd9"]} />
+            <Animated.View
+              style={{
+                position: "absolute",
+                bottom: tileHeight / 2 - 12,
+                alignSelf: "center",
+                width: laneWidth * 0.7,
+                height: 24,
+                borderRadius: 12,
+                backgroundColor: lastFlash.judgment === "MISS" ? "#ff8aa8" : "#ffffff",
+                transform: [{ scale: impactScale }],
+              }}
+            />
+          </Animated.View>
         )}
         <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
           {visible.map((note) => {
@@ -256,46 +286,43 @@ function GameRound({
             const holdProgress = note.kind === "hold" && activeHold
               ? Math.max(0, Math.min(1, (time - note.time) / Math.max(0.001, note.endTime - note.time)))
               : 0;
+            const isDouble = note.kind === "tap" && doubleTimes.has(note.time);
+            const noteHeight = note.kind === "hold" ? tileHeight + (note.endTime - note.time) * fallSpeed : tileHeight;
             return (
               <View
                 key={note.id}
                 style={{
                   position: "absolute",
-                  left: (note.lane * boardWidth) / 4,
-                  width: boardWidth / 4,
+                  left: note.lane * laneWidth + 2,
+                  width: laneWidth - 4,
                   top: targetY - tileHeight / 2,
                   transform: [{ translateY: -(note.time - time) * fallSpeed }],
-                  height: note.kind === "hold" ? tileHeight + (note.endTime - note.time) * fallSpeed : tileHeight,
-                  borderRadius: 0,
-                  backgroundColor: note.kind === "hold" ? "#050d1b" : note.kind === "slide" ? "#17152a" : "#05070d",
-                  borderWidth: note.kind === "tap" ? 0 : 1,
-                  borderBottomWidth: 3,
-                  borderColor: note.kind === "hold" ? "#17cde2" : note.kind === "slide" ? "#baa2ff" : "#000000",
-                  shadowColor: note.kind === "slide" ? "#a77bff" : "#03091a",
-                  shadowOpacity: note.kind === "tap" ? 0.28 : 0.68,
-                  shadowRadius: note.kind === "tap" ? 4 : 10,
-                  elevation: 5,
+                  height: noteHeight,
+                  borderRadius: 12,
+                  overflow: "hidden",
+                  backgroundColor: note.kind === "slide" ? "#1a1240" : "#07070f",
+                  borderWidth: note.kind === "tap" ? 1 : 2,
+                  borderColor: note.kind === "hold" ? c.accent : note.kind === "slide" ? "#b9a3ff" : "#ffffff1a",
                 }}
               >
-                {note.kind === "slide" && <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, backgroundColor: "#ffffff54" }} />}
+                <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: "38%", backgroundColor: "#ffffff0d" }} />
+                {isDouble && <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5, backgroundColor: c.pink }} />}
+                {note.kind === "hold" && (
+                  <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: tileHeight, backgroundColor: "#2de2ff1f", alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.accent }} />
+                  </View>
+                )}
                 {note.kind === "hold" && activeHold && (
                   <View
-                    pointerEvents="none"
                     style={{
                       position: "absolute",
                       left: 0,
                       right: 0,
                       bottom: 0,
                       height: `${holdProgress * 100}%`,
-                      backgroundColor: "#02D8F2",
+                      backgroundColor: "#2de2ff",
                       borderTopWidth: 2,
-                      borderTopLeftRadius: Math.max(4, Math.min(42, boardWidth / 8 - 2)),
-                      borderTopRightRadius: Math.max(4, Math.min(42, boardWidth / 8 - 2)),
-                      borderColor: "#a3ffff",
-                      shadowColor: "#00efff",
-                      shadowOpacity: 0.85,
-                      shadowRadius: 12,
-                      elevation: 8,
+                      borderColor: "#c8fbff",
                     }}
                   />
                 )}
@@ -303,54 +330,77 @@ function GameRound({
             );
           })}
           {visible.flatMap((note) => note.kind === "slide" ? note.path.map((point, index) => (
-            <View key={`slide-${note.id}-${index}`} style={{ position: "absolute", left: (point.lane * boardWidth) / 4 + boardWidth / 8 - 6, top: targetY - 6, transform: [{ translateY: -(point.time - time) * fallSpeed }], width: 12, height: 12, borderRadius: 6, backgroundColor: "#f8f3ff", borderWidth: 2, borderColor: "#161222", zIndex: 3 }} />
+            <View key={`slide-${note.id}-${index}`} style={{ position: "absolute", left: point.lane * laneWidth + laneWidth / 2 - 8, top: targetY - 8, transform: [{ translateY: -(point.time - time) * fallSpeed }], width: 16, height: 16, borderRadius: 8, backgroundColor: "#ffffff", borderWidth: 3, borderColor: c.violet, zIndex: 3 }} />
           )) : [])}
         </View>
         {lastFlash && state.lastJudgment && (
-          <View pointerEvents="none" style={{ position: "absolute", top: targetY - 78, left: (lastFlash.lane * boardWidth) / 4, width: boardWidth / 4, alignItems: "center", zIndex: 6 }}>
-            <View style={{ alignItems: "center", maxWidth: "100%" }}>
-              <Txt style={{ fontFamily: font.bold, letterSpacing: 1.8, fontSize: 18, textAlign: "center", color: state.lastJudgment === "MISS" ? "#ff8793" : state.lastJudgment === "PERFECT" ? "#fff7cb" : "#8ffff0", textShadowColor: state.lastJudgment === "MISS" ? "#f52254" : "#08dcff", textShadowRadius: 15, includeFontPadding: false }}>
-                {state.lastJudgment === "GOOD" ? "COOL!" : state.lastJudgment}
-              </Txt>
-              {lastFlash.offset !== null && Math.abs(lastFlash.offset) > 0.015 && <Txt style={{ color: "#ffffffec", fontSize: 9, textAlign: "center", marginTop: 4, fontFamily: font.bold, letterSpacing: 1.4 }}>{lastFlash.offset < 0 ? "EARLY" : "LATE"} · {Math.round(Math.abs(lastFlash.offset) * 1000)} ms</Txt>}
-              {lastFlash.holdProgress !== null && <Txt style={{ color: "#a5ffff", fontSize: 9, textAlign: "center", marginTop: 4, fontFamily: font.bold, letterSpacing: 1.4 }}>{lastFlash.holdProgress >= 0.98 ? "FULL HOLD" : "PARTIAL HOLD"} · {Math.round(lastFlash.holdProgress * 100)}%</Txt>}
-            </View>
+          <View pointerEvents="none" style={{ position: "absolute", top: targetY - tileHeight / 2 - 64, left: lastFlash.lane * laneWidth - laneWidth / 2, width: laneWidth * 2, alignItems: "center", zIndex: 6 }}>
+            <Txt style={{ fontFamily: font.bold, letterSpacing: 1.2, fontSize: 22, textAlign: "center", color: judgmentColor, textShadowColor: "#00000099", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6, includeFontPadding: false }}>
+              {state.lastJudgment === "GOOD" ? "COOL!" : `${state.lastJudgment}${state.lastJudgment === "PERFECT" ? "!" : ""}`}
+            </Txt>
+            {lastFlash.offset !== null && Math.abs(lastFlash.offset) > 0.015 && <Txt style={{ color: "#ffffffdd", fontSize: 10, textAlign: "center", marginTop: 3, fontFamily: font.bold, letterSpacing: 1 }}>{lastFlash.offset < 0 ? "EARLY" : "LATE"}</Txt>}
+            {lastFlash.holdProgress !== null && <Txt style={{ color: "#c8fbff", fontSize: 10, textAlign: "center", marginTop: 3, fontFamily: font.bold, letterSpacing: 1 }}>{lastFlash.holdProgress >= 0.98 ? "FULL HOLD" : `HOLD ${Math.round(lastFlash.holdProgress * 100)}%`}</Txt>}
           </View>
         )}
         {stage === "playing" && time < 2 && (
-          <View pointerEvents="none" style={{ position: "absolute", top: "35%", alignSelf: "center", alignItems: "center" }}>
-            <Txt style={{ fontFamily: font.display, fontSize: 75, color: "#ffffff", textShadowColor: "#1b3473", textShadowRadius: 14 }}>{Math.ceil(2 - time)}</Txt>
-            <Eyebrow color="#ffffff">GET READY</Eyebrow>
+          <View pointerEvents="none" style={{ position: "absolute", top: "32%", alignSelf: "center", alignItems: "center" }}>
+            <Txt style={{ fontFamily: font.bold, fontSize: 96, lineHeight: 104, color: "#ffffff", textShadowColor: "#00000066", textShadowOffset: { width: 0, height: 4 }, textShadowRadius: 10 }}>{Math.ceil(2 - time)}</Txt>
+            <Txt style={{ fontFamily: font.bold, fontSize: 14, letterSpacing: 3, color: "#ffffffcc" }}>GET READY</Txt>
           </View>
         )}
       </View>
-      <View pointerEvents="box-none" style={{ position: "absolute", top: Math.max(insets.top + 2, 8), left: 10, right: 10, zIndex: 10, flexDirection: "row", alignItems: "center", gap: 5 }}>
-        <IconButton name="x" onPress={() => { session.pause(); onClose(); }} label="Leave session" color="#ffffff" />
-        <View style={{ flex: 1, paddingHorizontal: 4 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Txt style={{ color: "#ffffff", fontFamily: font.bold, fontSize: 9, letterSpacing: 1.5 }}>{mode.toUpperCase()}</Txt>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {Array.from({ length: mode === "normal" ? 3 : 5 }, (_, index) => (
-                <Txt key={`${mode}-${index}`} style={{ color: ((mode === "normal" && index < stars) || (mode === "challenge" && index < crowns)) ? "#fff2a6" : "#ffffffd0", fontSize: mode === "normal" ? 18 : 16, lineHeight: 20, textShadowColor: "#465384", textShadowRadius: 5 }}>
-                  {mode === "normal" ? "☆" : "♛"}
-                </Txt>
-              ))}
-            </View>
-            <Txt style={{ color: "#ffffff", fontFamily: font.bold, fontSize: 9 }}>{mode === "normal" ? `${Math.round(progressPercent)}%` : `${crowns}/5`}</Txt>
+      <View pointerEvents="box-none" style={{ position: "absolute", top: Math.max(insets.top + 6, 12), left: 12, right: 12, zIndex: 10 }}>
+        <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <RoundButton name="x" label="Leave session" onPress={() => { session.pause(); onClose(); }} />
+          <View pointerEvents="none" style={{ flex: 1, alignItems: "center" }}>
+            <Txt style={{ fontFamily: font.bold, fontSize: 46, lineHeight: 50, color: "#ffffff", textShadowColor: "#00000080", textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 8, includeFontPadding: false }}>{formatNumber(state.score)}</Txt>
           </View>
-          <View style={{ height: 3, borderRadius: 2, backgroundColor: "#ffffff60", marginTop: 5, overflow: "hidden" }}>
-            <View style={{ width: `${Math.min(100, progressPercent)}%`, height: 3, backgroundColor: "#fff2a6" }} />
-          </View>
+          <RoundButton name={profile.settings.sound ? "volume-2" : "volume-x"} label={profile.settings.sound ? "Mute sound" : "Enable sound"} onPress={() => updateSettings({ sound: !profile.settings.sound })} />
+          <RoundButton name={stage === "paused" ? "play" : "pause"} label={stage === "paused" ? "Resume session" : "Pause session"} onPress={session.togglePause} />
         </View>
-        <IconButton name={profile.settings.sound ? "volume-2" : "volume-x"} onPress={() => updateSettings({ sound: !profile.settings.sound })} label={profile.settings.sound ? "Mute sound" : "Enable sound"} color="#ffffff" size={17} />
-        <IconButton name={stage === "paused" ? "play" : "pause"} onPress={session.togglePause} label={stage === "paused" ? "Resume session" : "Pause session"} color="#ffffff" size={17} />
-      </View>
-      <View pointerEvents="none" style={{ position: "absolute", top: Math.max(insets.top + 25, boardHeight * 0.095), left: 0, right: 0, alignItems: "center", zIndex: 5 }}>
-        <Txt style={{ fontFamily: font.bold, fontSize: 47, lineHeight: 51, color: "#ffffff", textShadowColor: "#34578c", textShadowRadius: 12, includeFontPadding: false }}>{formatNumber(state.score)}</Txt>
-        {state.combo > 1 && <Txt style={{ color: "#fff7cf", fontFamily: font.bold, fontSize: 12, letterSpacing: 1.2, textShadowColor: "#384d7a", textShadowRadius: 8 }}>{state.combo} COMBO</Txt>}
-      </View>
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: Math.max(insets.bottom + 14, 20), alignItems: "center", zIndex: 5 }}>
-        <Txt style={{ color: "#ffffffd8", fontFamily: font.bold, fontSize: 9, letterSpacing: 1.3, textShadowColor: "#263b70", textShadowRadius: 6 }}>{phaseHits} / {phaseTotal}  ·  {speedMultiplier.toFixed(2)}×</Txt>
+        <View pointerEvents="none" style={{ marginTop: 10, marginHorizontal: 6, height: 28, justifyContent: "center" }}>
+          <View style={{ height: 12, borderRadius: 6, backgroundColor: "#00000066", overflow: "hidden", borderWidth: 1, borderColor: "#ffffff26" }}>
+            <View style={{ width: `${progressFill}%`, height: "100%", borderRadius: 6, backgroundColor: c.gold }} />
+          </View>
+          {Array.from({ length: markerCount }, (_, index) => {
+            const lit = index < markersLit;
+            const left = ((index + 1) / markerCount) * 100;
+            return (
+              <View
+                key={`${mode}-${index}`}
+                style={{
+                  position: "absolute",
+                  left: `${left}%`,
+                  marginLeft: -14,
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: lit ? c.gold : "#2a1a6e",
+                  borderWidth: 2,
+                  borderColor: lit ? "#fff3b0" : "#ffffff40",
+                }}
+              >
+                <Txt style={{ fontSize: 14, lineHeight: 17, includeFontPadding: false, color: lit ? "#7a4a00" : "#ffffff59" }}>{mode === "normal" ? "★" : "♛"}</Txt>
+              </View>
+            );
+          })}
+        </View>
+        {(state.combo > 1 || mode === "challenge") && (
+          <View pointerEvents="none" style={{ marginTop: 8, flexDirection: "row", justifyContent: "center", gap: 8 }}>
+            {state.combo > 1 && (
+              <View style={{ paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14, backgroundColor: c.pink, borderBottomWidth: 3, borderBottomColor: "#b3216f" }}>
+                <Txt style={{ fontFamily: font.bold, fontSize: 13, letterSpacing: 0.8 }}>{state.combo} COMBO</Txt>
+              </View>
+            )}
+            {mode === "challenge" && (
+              <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, backgroundColor: "#00000066" }}>
+                <Txt style={{ fontFamily: font.bold, fontSize: 13, letterSpacing: 0.8, color: c.accent }}>{speedMultiplier.toFixed(2)}× SPEED</Txt>
+              </View>
+            )}
+          </View>
+        )}
       </View>
       {stage !== "playing" && (
         <GameStageOverlay
@@ -370,6 +420,7 @@ function GameRound({
           stars={stars}
           crowns={crowns}
           outcome={state.outcome}
+          mode={mode}
           newBest={newBest}
           storageError={Boolean(storageError)}
           onStart={session.start}
@@ -379,6 +430,19 @@ function GameRound({
         />
       )}
     </View>
+  );
+}
+
+function RoundButton({ name, label, onPress }: { name: IconName; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#00000066", borderWidth: 1, borderColor: "#ffffff30", opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={name} size={18} color="#ffffff" />
+    </Pressable>
   );
 }
 
@@ -399,6 +463,7 @@ type GameStageOverlayProps = {
   stars: number;
   crowns: number;
   outcome: GameState["outcome"];
+  mode: "normal" | "challenge";
   newBest: boolean;
   storageError: boolean;
   onStart: () => void;
@@ -410,59 +475,73 @@ type GameStageOverlayProps = {
 function GameStageOverlay({
   stage, song, difficulty, setDifficulty, noteCount, audioReady, audioError,
   score, currentCombo, resultScore, resultMaxCombo, resultPerfect, accuracy,
-  stars, crowns, outcome, newBest, storageError, onStart, onResume, onRetry, onClose,
+  stars, crowns, outcome, mode, newBest, storageError, onStart, onResume, onRetry, onClose,
 }: GameStageOverlayProps) {
   const isReady = stage === "ready";
   const isPaused = stage === "paused";
-  const title = outcome === "game_over" ? "GAME OVER" : outcome === "challenge_complete" ? "CHALLENGE COMPLETE" : "NORMAL CLEAR";
+  const failed = outcome === "game_over";
+  const challenge = mode === "challenge";
+  const title = failed ? "GAME OVER" : outcome === "challenge_complete" ? "ALL CROWNS!" : "CLEARED!";
   return (
-    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: isReady ? "#06112da6" : "#050a19d9", justifyContent: "center", alignItems: "center", paddingHorizontal: 22, paddingTop: 26, paddingBottom: 24, zIndex: 20 }}>
-      <View style={{ width: "100%", maxWidth: 360, alignItems: "center" }}>
-        {isReady ? (
-          <>
-            <Brand small />
-            <Image source={art[song.artwork]} style={{ width: 64, height: 64, borderRadius: 12, marginTop: 12 }} />
-            <View style={{ marginTop: 10 }}><Eyebrow color="#9eeeff">READY TO PLAY</Eyebrow></View>
-            <Txt style={{ fontFamily: font.display, fontSize: 30, textAlign: "center", marginTop: 3 }}>{song.title}</Txt>
-            <Txt style={{ color: "#ced7ec", fontSize: 11, marginTop: 4 }}>{song.bpm} BPM · {noteCount} NOTES</Txt>
-            <View style={{ flexDirection: "row", gap: 7, marginTop: 13 }}>
-              {(["Easy", "Normal", "Hard"] as Difficulty[]).map((item) => <Chip key={item} selected={difficulty === item} onPress={() => setDifficulty(item)}>{item}</Chip>)}
-            </View>
-            <Txt style={{ color: "#c2cce2", fontSize: 11, marginTop: 14 }}>TAP  ·  HOLD  ·  SLIDE  ·  DOUBLE</Txt>
-            <Button disabled={!audioReady} onPress={onStart} icon="play" style={{ width: "100%", marginTop: 14 }}>{audioReady ? "Start game" : "Preparing piano…"}</Button>
-            {audioError && <Txt style={{ color: "#ffc3ca", fontSize: 10, textAlign: "center", marginTop: 9 }}>Audio unavailable. You can play silently.</Txt>}
-            <Pressable accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}><Txt style={{ color: "#c2cce2", fontSize: 11 }}>Back to songs</Txt></Pressable>
-          </>
-        ) : isPaused ? (
-          <>
-            <Eyebrow color="#9eeeff">ROUND PAUSED</Eyebrow>
-            <Txt style={{ fontFamily: font.display, fontSize: 42, marginTop: 9 }}>Take a breath.</Txt>
-            <Txt style={{ color: "#d2d9e9", fontSize: 12, marginTop: 7 }}>{formatNumber(score)} POINTS  ·  {currentCombo} COMBO</Txt>
-            <Button icon="play" onPress={onResume} style={{ width: "100%", marginTop: 24 }}>Resume</Button>
-            <Button secondary icon="rotate-ccw" onPress={onRetry} style={{ width: "100%", marginTop: 10 }}>Start again</Button>
-            <Pressable accessibilityRole="button" onPress={onClose} style={{ padding: 13 }}><Txt style={{ color: "#c2cce2", fontSize: 11 }}>Leave session</Txt></Pressable>
-          </>
-        ) : (
-          <>
-            <Eyebrow color={outcome === "game_over" ? "#ff8793" : "#fff2a6"}>{title}</Eyebrow>
-            <Txt style={{ fontFamily: font.display, fontSize: 34, textAlign: "center", marginTop: 7 }}>{outcome === "game_over" ? "Run ended" : outcome === "challenge_complete" ? "Five crowns." : "Normal cleared."}</Txt>
-            <Txt style={{ color: "#ffffff", fontFamily: font.bold, fontSize: 38, marginTop: 7 }}>{formatNumber(resultScore)}</Txt>
-            <Eyebrow color="#c2cce2">FINAL SCORE</Eyebrow>
-            {newBest && <Txt accessibilityLabel="New personal best" style={{ color: "#fff2a6", fontFamily: font.bold, fontSize: 12, letterSpacing: 2, marginTop: 8, textShadowColor: "#c9a63a", textShadowRadius: 10 }}>★ NEW BEST ★</Txt>}
-            <View style={{ flexDirection: "row", width: "100%", justifyContent: "space-around", marginTop: 18, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#ffffff30" }}>
-              {[[`${accuracy.toFixed(1)}%`, "ACCURACY"], [`${resultMaxCombo}×`, "BEST COMBO"], [`${resultPerfect}`, "PERFECT"]].map(([value, label]) => (
-                <View key={label} style={{ alignItems: "center", gap: 5 }}><Txt style={{ fontFamily: font.bold, fontSize: 18 }}>{value}</Txt><Txt style={{ color: "#c2cce2", fontSize: 8, letterSpacing: 0.6 }}>{label}</Txt></View>
-              ))}
-            </View>
-            <View style={{ width: "100%", flexDirection: "row", justifyContent: "space-around", paddingVertical: 13 }}>
-              <Txt style={{ color: "#fff2a6", fontFamily: font.bold, fontSize: 11 }}>NORMAL · {"★".repeat(stars)}{"☆".repeat(3 - stars)}</Txt>
-              <Txt style={{ color: "#9eeeff", fontFamily: font.bold, fontSize: 11 }}>CHALLENGE · {crowns}/5 ♛</Txt>
-            </View>
-            <Txt style={{ color: storageError ? "#ffc3ca" : "#b9e9d2", fontSize: 10, marginBottom: 3 }}>{storageError ? "Progress saved for this session only" : "Progress saved on your device"}</Txt>
-            <Button icon="rotate-ccw" onPress={onRetry} style={{ width: "100%", marginTop: 14 }}>Play again</Button>
-            <Button secondary icon="grid" onPress={onClose} style={{ width: "100%", marginTop: 9 }}>Back to songs</Button>
-          </>
-        )}
+    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "#0a0530d9", justifyContent: "center", alignItems: "center", paddingHorizontal: 20, paddingVertical: 24, zIndex: 20 }}>
+      <View style={{ width: "100%", maxWidth: 380, borderRadius: 32, overflow: "hidden", borderBottomWidth: 6, borderBottomColor: "#00000066", borderWidth: 1, borderColor: "#ffffff26" }}>
+        <Gradient colors={gradients.card} />
+        <View style={{ alignItems: "center", padding: 22 }}>
+          {isReady ? (
+            <>
+              <View style={{ width: 116, height: 116, borderRadius: 30, overflow: "hidden", borderWidth: 3, borderColor: "#ffffff", backgroundColor: song.color }}>
+                <Image source={art[song.artwork]} style={{ width: "100%", height: "100%" }} />
+              </View>
+              <Txt numberOfLines={2} style={{ fontFamily: font.bold, fontSize: 26, textAlign: "center", marginTop: 14 }}>{song.title}</Txt>
+              <Txt style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>{song.genre} · {song.bpm} BPM · {noteCount} tiles</Txt>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
+                {(["Easy", "Normal", "Hard"] as Difficulty[]).map((item) => <Chip key={item} selected={difficulty === item} onPress={() => setDifficulty(item)}>{item}</Chip>)}
+              </View>
+              <Txt style={{ color: c.muted, fontSize: 11, marginTop: 14, letterSpacing: 1.2, fontFamily: font.bold }}>TAP · HOLD · SLIDE · DOUBLE</Txt>
+              <Button disabled={!audioReady} onPress={onStart} icon="play" style={{ width: "100%", marginTop: 16 }}>{audioReady ? "PLAY" : "Loading piano…"}</Button>
+              {audioError && <Txt style={{ color: "#ffc3ca", fontSize: 11, textAlign: "center", marginTop: 9 }}>Audio unavailable. You can play silently.</Txt>}
+              <Pressable accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}><Txt style={{ color: c.muted, fontSize: 12, fontFamily: font.bold }}>Back to songs</Txt></Pressable>
+            </>
+          ) : isPaused ? (
+            <>
+              <Txt style={{ fontFamily: font.bold, fontSize: 32 }}>PAUSED</Txt>
+              <Txt style={{ color: c.muted, fontSize: 13, marginTop: 6 }}>{formatNumber(score)} points · {currentCombo} combo</Txt>
+              <Button icon="play" onPress={onResume} style={{ width: "100%", marginTop: 22 }}>Resume</Button>
+              <Button secondary icon="rotate-ccw" onPress={onRetry} style={{ width: "100%", marginTop: 10 }}>Restart</Button>
+              <Pressable accessibilityRole="button" onPress={onClose} style={{ padding: 14 }}><Txt style={{ color: c.muted, fontSize: 12, fontFamily: font.bold }}>Leave song</Txt></Pressable>
+            </>
+          ) : (
+            <>
+              <Txt style={{ fontFamily: font.bold, fontSize: 30, letterSpacing: 1, color: failed ? c.danger : c.gold }}>{title}</Txt>
+              <View style={{ marginTop: 10 }}>
+                {challenge ? <StarRow count={crowns} total={5} size={34} gap={4} /> : <StarRow count={stars} size={52} gap={6} />}
+              </View>
+              <Txt style={{ color: "#ffffff", fontFamily: font.bold, fontSize: 48, lineHeight: 54, marginTop: 8 }}>{formatNumber(resultScore)}</Txt>
+              {newBest ? (
+                <View accessible accessibilityLabel="New personal best" style={{ marginTop: 6, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14, backgroundColor: c.pink, borderBottomWidth: 3, borderBottomColor: "#b3216f" }}>
+                  <Txt style={{ fontFamily: font.bold, fontSize: 12, letterSpacing: 1.5 }}>NEW BEST!</Txt>
+                </View>
+              ) : (
+                <Txt style={{ color: c.muted, fontSize: 11, letterSpacing: 1.4, fontFamily: font.bold, marginTop: 4 }}>SCORE</Txt>
+              )}
+              <View style={{ flexDirection: "row", width: "100%", gap: 8, marginTop: 18 }}>
+                {[[`${accuracy.toFixed(1)}%`, "ACCURACY"], [`${resultMaxCombo}`, "MAX COMBO"], [`${resultPerfect}`, "PERFECT"]].map(([value, label]) => (
+                  <View key={label} style={{ flex: 1, alignItems: "center", gap: 3, paddingVertical: 10, borderRadius: 16, backgroundColor: "#00000040" }}>
+                    <Txt style={{ fontFamily: font.bold, fontSize: 18 }}>{value}</Txt>
+                    <Txt style={{ color: c.muted, fontSize: 9, letterSpacing: 0.8, fontFamily: font.bold }}>{label}</Txt>
+                  </View>
+                ))}
+              </View>
+              <View style={{ flexDirection: "row", gap: 16, marginTop: 14 }}>
+                <Txt style={{ color: c.gold, fontFamily: font.bold, fontSize: 12 }}>★ {stars}/3</Txt>
+                <Txt style={{ color: c.accent, fontFamily: font.bold, fontSize: 12 }}>♛ {crowns}/5</Txt>
+              </View>
+              <Txt style={{ color: storageError ? "#ffc3ca" : c.mint, fontSize: 10, marginTop: 6 }}>{storageError ? "Progress saved for this session only" : "Progress saved"}</Txt>
+              <Button icon="rotate-ccw" onPress={onRetry} style={{ width: "100%", marginTop: 16 }}>Play again</Button>
+              <Button secondary icon="grid" onPress={onClose} style={{ width: "100%", marginTop: 10 }}>Back to songs</Button>
+            </>
+          )}
+        </View>
       </View>
     </View>
   );

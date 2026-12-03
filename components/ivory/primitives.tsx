@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -9,6 +9,7 @@ import {
   type StyleProp,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { font, palette as c } from "@/lib/ui/theme";
 
 export type IconName = React.ComponentProps<typeof Feather>["name"];
@@ -40,40 +41,106 @@ export function Eyebrow({
 }) {
   return (
     <Txt
-      style={{ fontFamily: font.bold, fontSize: 10, letterSpacing: 2.2, color }}
+      style={{ fontFamily: font.bold, fontSize: 11, letterSpacing: 1.6, color }}
     >
       {children}
     </Txt>
   );
 }
+
+/** "#rrggbbaa" → svg stop colour plus opacity, so gradients can fade to transparent. */
+function toStop(color: string) {
+  if (/^#[0-9a-f]{8}$/i.test(color)) {
+    return { color: color.slice(0, 7), opacity: parseInt(color.slice(7), 16) / 255 };
+  }
+  return { color, opacity: 1 };
+}
+/** Fills its parent with a linear gradient; vertical (top→bottom) unless `horizontal`. */
+export function Gradient({
+  colors,
+  horizontal = false,
+  style,
+}: {
+  colors: string[];
+  horizontal?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const id = `g${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const last = Math.max(1, colors.length - 1);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2={horizontal ? "1" : "0"} y2={horizontal ? "0" : "1"}>
+            {colors.map((color, index) => {
+              const stop = toStop(color);
+              return <Stop key={index} offset={`${(index / last) * 100}%`} stopColor={stop.color} stopOpacity={stop.opacity} />;
+            })}
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+/** Filled and empty stars, as on a song card or the result screen. */
+export function StarRow({
+  count,
+  total = 3,
+  size = 16,
+  gap = 2,
+}: {
+  count: number;
+  total?: number;
+  size?: number;
+  gap?: number;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${count} of ${total} stars`}
+      style={{ flexDirection: "row", gap }}
+    >
+      {Array.from({ length: total }, (_, index) => (
+        <Txt
+          key={index}
+          style={{
+            fontSize: size,
+            lineHeight: size + 3,
+            includeFontPadding: false,
+            color: index < count ? c.gold : "#ffffff2e",
+            textShadowColor: index < count ? "#ff9d00" : "transparent",
+            textShadowRadius: index < count ? 6 : 0,
+          }}
+        >
+          ★
+        </Txt>
+      ))}
+    </View>
+  );
+}
 export function Brand({ small = false }: { small?: boolean }) {
+  const tiles = [c.accent, c.pink, c.gold, c.mint];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "flex-end",
-          gap: 3,
-          height: 25,
-        }}
-      >
-        {[19, 25, 16, 22].map((height, i) => (
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2, height: small ? 22 : 26 }}>
+        {[14, 22, 17, 25].map((height, i) => (
           <View
             key={i}
             style={{
-              height,
-              width: small ? 4 : 5,
-              borderRadius: 1.5,
-              backgroundColor: i === 2 ? c.accent : c.text,
+              height: small ? height * 0.88 : height,
+              width: small ? 6 : 7,
+              borderRadius: 3,
+              backgroundColor: tiles[i],
             }}
           />
         ))}
       </View>
       <Txt
         style={{
-          fontFamily: font.display,
-          fontSize: small ? 28 : 34,
-          letterSpacing: 4,
+          fontFamily: font.bold,
+          fontSize: small ? 22 : 30,
+          letterSpacing: 1.5,
         }}
       >
         IVORY
@@ -108,13 +175,14 @@ export function IconButton({
         alignItems: "center",
         justifyContent: "center",
         opacity: pressed ? 0.55 : 1,
-        backgroundColor: active ? "#c3bcf419" : "transparent",
+        backgroundColor: active ? "#ffffff24" : "transparent",
       })}
     >
       <Icon name={name} size={size} color={active ? c.accent : color} />
     </Pressable>
   );
 }
+/** Chunky pill with a pressed-in edge, the main call to action everywhere. */
 export function Button({
   children,
   onPress,
@@ -138,20 +206,23 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: secondary ? c.raised : c.text,
-          opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+          backgroundColor: secondary ? "#ffffff1f" : c.accent,
+          borderBottomColor: secondary ? "#00000050" : "#0b9fc2",
+          opacity: disabled ? 0.45 : 1,
+          transform: [{ translateY: pressed ? 3 : 0 }],
         },
         style,
       ]}
     >
       {icon && (
-        <Icon name={icon} size={16} color={secondary ? c.text : c.background} />
+        <Icon name={icon} size={17} color={secondary ? c.text : "#0b1450"} />
       )}
       <Txt
         style={{
           fontFamily: font.bold,
-          fontSize: 13,
-          color: secondary ? c.text : c.background,
+          fontSize: 15,
+          letterSpacing: 0.4,
+          color: secondary ? c.text : "#0b1450",
         }}
       >
         {children}
@@ -182,20 +253,20 @@ export function Chip({
         paddingHorizontal: 17,
         paddingVertical: 10,
         borderRadius: 22,
-        backgroundColor: selected ? c.text : "transparent",
-        borderWidth: 1,
-        borderColor: selected ? c.text : c.border,
-        opacity: pressed ? 0.6 : 1,
+        backgroundColor: selected ? c.gold : "#ffffff17",
+        borderBottomWidth: 3,
+        borderBottomColor: selected ? "#c9921a" : "#00000030",
+        opacity: pressed ? 0.7 : 1,
       })}
     >
       {icon && (
-        <Icon name={icon} size={13} color={selected ? c.background : c.muted} />
+        <Icon name={icon} size={13} color={selected ? "#3b2600" : c.muted} />
       )}
       <Txt
         style={{
-          color: selected ? c.background : c.muted,
+          color: selected ? "#3b2600" : c.muted,
           fontSize: 12,
-          fontFamily: selected ? font.bold : font.medium,
+          fontFamily: font.bold,
         }}
       >
         {children}
@@ -220,12 +291,12 @@ export function SectionTitle({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        marginBottom: 18,
+        marginBottom: 14,
         gap: 12,
       }}
     >
       <View style={{ flex: 1 }}>
-        <Txt style={{ fontFamily: font.display, fontSize: 29 }}>{title}</Txt>
+        <Txt style={{ fontFamily: font.bold, fontSize: 22 }}>{title}</Txt>
         {subtitle && (
           <Txt style={{ color: c.muted, fontSize: 12, marginTop: 3 }}>
             {subtitle}
@@ -238,17 +309,17 @@ export function SectionTitle({
           onPress={onPress}
           style={{
             flexDirection: "row",
-            gap: 7,
+            gap: 6,
             alignItems: "center",
             paddingVertical: 10,
           }}
         >
           <Txt
-            style={{ color: c.accent, fontSize: 12, fontFamily: font.medium }}
+            style={{ color: c.accent, fontSize: 12, fontFamily: font.bold }}
           >
             {action}
           </Txt>
-          <Icon name="arrow-up-right" size={14} color={c.accent} />
+          <Icon name="chevron-right" size={15} color={c.accent} />
         </Pressable>
       )}
     </View>
@@ -256,10 +327,11 @@ export function SectionTitle({
 }
 export const styles = StyleSheet.create({
   button: {
-    minHeight: 44,
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: 9,
+    minHeight: 48,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 26,
+    borderBottomWidth: 5,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -267,7 +339,7 @@ export const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: c.surface,
-    borderRadius: 16,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: c.border,
   },

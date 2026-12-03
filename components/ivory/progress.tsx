@@ -77,12 +77,12 @@ export function Progress({
   ];
   return (
     <View>
-      <Eyebrow>YOUR MUSICAL JOURNEY</Eyebrow>
-      <Txt style={{ fontFamily: font.display, fontSize: 49, marginTop: 7 }}>
-        A rhythm of your own.
+      <Eyebrow>YOUR STATS</Eyebrow>
+      <Txt style={{ fontFamily: font.display, fontSize: 32, marginTop: 7 }}>
+        Your progress.
       </Txt>
       <Txt style={{ color: c.muted, fontSize: 13, marginTop: 8 }}>
-        Small moments of practice. A collection of beautiful progress.
+        Stars, crowns and best runs, all in one place.
       </Txt>
       <View
         style={{
@@ -141,7 +141,7 @@ export function Progress({
               width: width > 650 ? (width - 42) / 4 : (width - 14) / 2,
               backgroundColor: c.surface,
               borderWidth: 1,
-              borderColor: m.achieved ? "#b8d9c955" : c.border,
+              borderColor: m.achieved ? "#62f5b066" : c.border,
               borderRadius: 13,
               padding: 18,
             }}
@@ -226,7 +226,7 @@ export function Progress({
                 width: 42,
                 height: 42,
                 borderRadius: 9,
-                backgroundColor: "#d5b2ed15",
+                backgroundColor: "#ffffff14",
                 alignItems: "center",
                 justifyContent: "center",
               }}

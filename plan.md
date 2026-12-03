@@ -22,6 +22,10 @@ Os charts seguem uma grade de compassos (4 unidades rítmicas), não um espaçam
 
 `chart.accompaniment` guarda eventos de baixo/arpejo (padrão por gênero, acordes iguais aos da melodia). `use-game-session.ts` os toca pelo relógio do jogo, com o volume do usuário, pulando eventos atrasados mais de 0,25 s; nas repetições do Challenge os eventos acompanham a velocidade dos tiles.
 
+## Interface
+
+Visual identidade "Neon Tiles": palco índigo em gradiente (`gradients.stage`), ciano para ação, rosa para combo e tiles duplos, dourado para estrelas, fonte sans pesada única. Botões são pílulas com borda inferior "pressionável". Gradientes usam `react-native-svg` (`Gradient` em `primitives.tsx`), sem dependência nova. Home = destaque + estatísticas + prateleira + lista; cada música mostra estrelas e recorde (`lib/ui/song-stats.ts`). Na arena, as estrelas da barra de progresso vêm de `getLiveStars` (progresso limita, precisão reduz, mesmos limiares de `getStars`).
+
 ## Estrutura
 
 - `lib/game/types.ts` e `engine.ts`: notas tap/hold/slide, chart Normal+Challenge, press/release/slide, timing, scoring, coroas e ratings puros.

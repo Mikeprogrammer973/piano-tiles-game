@@ -52,7 +52,7 @@ function SettingRow({
         accessibilityLabel={title}
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: c.border, true: "#79638c" }}
+        trackColor={{ false: c.border, true: "#1c9fb8" }}
         thumbColor={value ? c.accent : c.muted}
       />
     </View>
@@ -89,9 +89,9 @@ export function Settings() {
   };
   return (
     <View style={{ maxWidth: 750 }}>
-      <Eyebrow>MAKE IT YOURS</Eyebrow>
-      <Txt style={{ fontFamily: font.display, fontSize: 49, marginTop: 7 }}>
-        Fine-tune your space.
+      <Eyebrow>SETTINGS</Eyebrow>
+      <Txt style={{ fontFamily: font.display, fontSize: 32, marginTop: 7 }}>
+        Settings.
       </Txt>
       <Txt
         style={{ color: c.muted, fontSize: 13, marginTop: 8, marginBottom: 25 }}
@@ -276,7 +276,7 @@ export function Settings() {
         </Button>
       </View>
       <Txt style={{ color: c.faint, fontSize: 10, marginTop: 35 }}>
-        IVORY 1.0 · Velvet Frequency palette · Original synthesized piano
+        IVORY 1.0 · Original synthesized piano
       </Txt>
       <Modal
         visible={confirm}
@@ -287,7 +287,7 @@ export function Settings() {
         <View
           style={{
             flex: 1,
-            backgroundColor: "#141119dd",
+            backgroundColor: "#0a0530dd",
             justifyContent: "center",
             alignItems: "center",
             padding: 25,

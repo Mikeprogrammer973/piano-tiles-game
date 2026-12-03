@@ -9,8 +9,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Song } from "@/lib/game/types";
 import { useProfile } from "@/lib/storage/profile-context";
-import { font, palette as c } from "@/lib/ui/theme";
-import { Brand, Icon, IconButton, Txt, type IconName } from "./primitives";
+import { getProfileTotals } from "@/lib/ui/song-stats";
+import { font, gradients, palette as c, formatNumber } from "@/lib/ui/theme";
+import { Brand, Gradient, Icon, IconButton, Txt, type IconName } from "./primitives";
 import { Discover } from "./discover";
 import { Library, Studio } from "./library";
 import { Progress } from "./progress";
@@ -18,22 +19,48 @@ import { Settings } from "./settings";
 import { GameModal } from "./game";
 
 type Page = "Discover" | "Library" | "Studio" | "Progress" | "Settings";
-const NAV: { page: Page; icon: IconName }[] = [
-  { page: "Discover", icon: "headphones" },
-  { page: "Library", icon: "music" },
-  { page: "Studio", icon: "shuffle" },
-  { page: "Progress", icon: "bar-chart-2" },
+const NAV: { page: Page; label: string; icon: IconName }[] = [
+  { page: "Discover", label: "Home", icon: "home" },
+  { page: "Library", label: "Songs", icon: "music" },
+  { page: "Studio", label: "Create", icon: "shuffle" },
+  { page: "Progress", label: "Stats", icon: "award" },
 ];
+
+function Badge({ icon, value, color, label }: { icon: IconName; value: string; color: string; label: string }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${value} ${label}`}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingLeft: 8,
+        paddingRight: 12,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: "#00000040",
+      }}
+    >
+      <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
+        <Icon name={icon} size={11} color="#0b1450" />
+      </View>
+      <Txt style={{ fontFamily: font.bold, fontSize: 13 }}>{value}</Txt>
+    </View>
+  );
+}
+
 export default function IvoryApp() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { ready, storageError } = useProfile();
+  const { ready, storageError, profile } = useProfile();
   const [page, setPage] = useState<Page>("Discover");
   const [song, setSong] = useState<Song | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const wide = width >= 820;
-  const padding = wide ? 38 : 21;
+  const padding = wide ? 38 : 18;
   const contentWidth = Math.min(width, 1180) - padding * 2;
+  const totals = getProfileTotals(profile);
   const navigate = (next: Page) => {
     setPage(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -49,9 +76,10 @@ export default function IvoryApp() {
           gap: 22,
         }}
       >
+        <Gradient colors={gradients.stage} />
         <Brand />
         <ActivityIndicator color={c.accent} />
-        <Txt style={{ color: c.muted, fontSize: 12 }}>Setting the mood...</Txt>
+        <Txt style={{ color: c.muted, fontSize: 12, fontFamily: font.bold }}>Loading…</Txt>
       </View>
     );
   return (
@@ -62,125 +90,65 @@ export default function IvoryApp() {
         paddingTop: Math.max(insets.top, wide ? 0 : 10),
       }}
     >
-      <View style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
-        <View
-          style={{
-            height: wide ? 88 : 67,
-            width: "100%",
-            maxWidth: 1180,
-            alignSelf: "center",
-            paddingHorizontal: padding,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
+      <Gradient colors={gradients.stage} />
+      <View
+        style={{
+          height: wide ? 80 : 60,
+          width: "100%",
+          maxWidth: 1180,
+          alignSelf: "center",
+          paddingHorizontal: padding,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="IVORY home"
+          onPress={() => navigate("Discover")}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="IVORY home"
-            onPress={() => navigate("Discover")}
-          >
-            <Brand small={!wide} />
-          </Pressable>
-          {wide && (
-            <View style={{ flexDirection: "row", height: "100%", gap: 28 }}>
-              {NAV.map((item) => (
+          <Brand small={!wide} />
+        </Pressable>
+        {wide && (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {NAV.map((item) => {
+              const active = page === item.page;
+              return (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityState={{ selected: page === item.page }}
+                  accessibilityState={{ selected: active }}
                   onPress={() => navigate(item.page)}
                   key={item.page}
                   style={{
-                    height: "100%",
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 8,
-                    borderBottomWidth: 2,
-                    borderBottomColor:
-                      page === item.page ? c.accent : "transparent",
+                    paddingHorizontal: 18,
+                    height: 40,
+                    borderRadius: 20,
+                    backgroundColor: active ? c.accent : "transparent",
                   }}
                 >
-                  <Icon
-                    name={item.icon}
-                    size={15}
-                    color={page === item.page ? c.text : c.muted}
-                  />
-                  <Txt
-                    style={{
-                      fontFamily: page === item.page ? font.medium : font.body,
-                      fontSize: 12,
-                      color: page === item.page ? c.text : c.muted,
-                    }}
-                  >
-                    {item.page}
+                  <Icon name={item.icon} size={16} color={active ? "#0b1450" : c.muted} />
+                  <Txt style={{ fontFamily: font.bold, fontSize: 13, color: active ? "#0b1450" : c.muted }}>
+                    {item.label}
                   </Txt>
                 </Pressable>
-              ))}
-            </View>
-          )}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: wide ? 15 : 4,
-            }}
-          >
-            {wide && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  borderRadius: 20,
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  backgroundColor: "#b8d9c90a",
-                  borderWidth: 1,
-                  borderColor: "#b8d9c928",
-                }}
-              >
-                <View
-                  style={{
-                    backgroundColor: c.mint,
-                    width: 4,
-                    height: 4,
-                    borderRadius: 2,
-                  }}
-                />
-                <Txt style={{ color: c.mint, fontSize: 9 }}>
-                  OFFLINE & IN TUNE
-                </Txt>
-              </View>
-            )}
-            <IconButton
-              name="sliders"
-              onPress={() => navigate("Settings")}
-              label="Open settings"
-              active={page === "Settings"}
-            />
-            <View
-              style={{
-                width: 33,
-                height: 33,
-                borderRadius: 18,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: "#d5b2ed18",
-                borderWidth: 1,
-                borderColor: "#d5b2ed30",
-              }}
-            >
-              <Txt
-                style={{
-                  color: c.accent,
-                  fontSize: 9,
-                  fontFamily: font.medium,
-                }}
-              >
-                YOU
-              </Txt>
-            </View>
+              );
+            })}
           </View>
+        )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Badge icon="star" value={formatNumber(totals.stars)} color={c.gold} label="stars" />
+          <Badge icon="award" value={formatNumber(totals.crowns)} color={c.accent} label="crowns" />
+          <IconButton
+            name="settings"
+            onPress={() => navigate("Settings")}
+            label="Open settings"
+            active={page === "Settings"}
+            color={c.text}
+          />
         </View>
       </View>
       {storageError && (
@@ -188,10 +156,10 @@ export default function IvoryApp() {
           style={{
             paddingHorizontal: padding,
             paddingVertical: 8,
-            backgroundColor: "#eaa6ae15",
+            backgroundColor: "#ff5c8a26",
           }}
         >
-          <Txt style={{ fontSize: 10, color: c.danger }}>
+          <Txt style={{ fontSize: 11, color: c.danger }}>
             Local storage is unavailable. Your progress may not survive a
             restart.
           </Txt>
@@ -202,7 +170,7 @@ export default function IvoryApp() {
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingTop: wide ? 33 : 28,
+          paddingTop: wide ? 18 : 10,
           paddingBottom: 30,
         }}
       >
@@ -231,64 +199,58 @@ export default function IvoryApp() {
             <Progress width={contentWidth} onPlay={setSong} />
           )}
           {page === "Settings" && <Settings />}
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              paddingTop: 24,
-              marginTop: 24,
-              borderTopWidth: 1,
-              borderColor: c.border,
-            }}
-          >
-            <Txt style={{ color: c.faint, fontSize: 9, letterSpacing: 1 }}>
-              IVORY · A LITTLE MORE IN TUNE
-            </Txt>
-            <Txt style={{ color: c.faint, fontSize: 9 }}>100% LOCAL</Txt>
-          </View>
         </View>
       </ScrollView>
       {!wide && (
         <View
           style={{
-            backgroundColor: c.surface,
-            borderTopWidth: 1,
-            borderColor: c.border,
+            backgroundColor: "#0f0830",
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+            borderTopWidth: 2,
+            borderColor: "#ffffff1a",
             paddingBottom: Math.max(insets.bottom, 10),
-            paddingTop: 11,
+            paddingTop: 10,
+            paddingHorizontal: 10,
             flexDirection: "row",
+            gap: 6,
           }}
         >
-          {NAV.map((item) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={item.page}
-              accessibilityState={{ selected: item.page === page }}
-              key={item.page}
-              onPress={() => navigate(item.page)}
-              style={{
-                flex: 1,
-                alignItems: "center",
-                gap: 7,
-                paddingVertical: 4,
-              }}
-            >
-              <Icon
-                name={item.icon}
-                size={20}
-                color={page === item.page ? c.accent : c.faint}
-              />
-              <Txt
-                style={{
-                  color: page === item.page ? c.accent : c.faint,
-                  fontFamily: font.medium,
-                  fontSize: 9,
-                }}
+          {NAV.map((item) => {
+            const active = item.page === page;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected: active }}
+                key={item.page}
+                onPress={() => navigate(item.page)}
+                style={{ flex: 1, alignItems: "center", gap: 4, paddingVertical: 4 }}
               >
-                {item.page}
-              </Txt>
-            </Pressable>
-          ))}
+                <View
+                  style={{
+                    width: 54,
+                    height: 34,
+                    borderRadius: 17,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: active ? c.accent : "transparent",
+                  }}
+                >
+                  <Icon name={item.icon} size={20} color={active ? "#0b1450" : c.faint} />
+                </View>
+                <Txt
+                  style={{
+                    color: active ? c.text : c.faint,
+                    fontFamily: font.bold,
+                    fontSize: 10,
+                  }}
+                >
+                  {item.label}
+                </Txt>
+              </Pressable>
+            );
+          })}
         </View>
       )}
       {song && <GameModal song={song} onClose={() => setSong(null)} />}

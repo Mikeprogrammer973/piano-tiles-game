@@ -603,3 +603,22 @@ export function getStars(state: GameState): 0 | 1 | 2 | 3 {
   if (weightedHits >= twoStarTarget) return 2;
   return 1;
 }
+
+/**
+ * Star preview shown on the progress bar while the Normal stage is running.
+ * Progress sets a ceiling (a third of the song per star, the last star only at
+ * the clear) and accuracy so far caps it with the same thresholds as getStars,
+ * so the bar never promises more than the result screen will award.
+ */
+export function getLiveStars(state: GameState, normalNoteCount: number): 0 | 1 | 2 | 3 {
+  if (state.normalCleared) return getStars(state);
+  if (normalNoteCount <= 0 || state.hits === 0) return 0;
+  const progress = state.hits / normalNoteCount;
+  const byProgress = progress >= 2 / 3 ? 2 : progress >= 1 / 3 ? 1 : 0;
+  const weightedHits = state.perfect + state.good * 0.75;
+  const quality =
+    weightedHits >= Math.ceil(state.hits * 0.98) && state.maxCombo === state.hits ? 3
+      : weightedHits >= Math.ceil(state.hits * 0.9) ? 2
+        : 1;
+  return Math.min(byProgress, quality) as 0 | 1 | 2 | 3;
+}

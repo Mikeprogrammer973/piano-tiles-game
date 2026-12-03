@@ -14,6 +14,7 @@ import {
   pressLane,
   releaseLane,
   WINDOW_SECONDS,
+  getLiveStars,
 } from "../lib/game/engine";
 import type { Chart, GameState, Note } from "../lib/game/types";
 
@@ -158,6 +159,45 @@ describe("Magic Tiles style chart", () => {
     const secondReplayPitches = events.filter((event) => event.time > chart.notes[chart.normalNoteCount!].time - 0.01).slice(0, perReplay).map((event) => event.midi);
     expect(secondReplayPitches).toEqual(normalPitches);
     expect(createChart(song, "Normal").accompaniment).toEqual(events);
+  });
+});
+
+describe("live star preview", () => {
+  const withHits = (hits: number, perfect: number, good: number, maxCombo = hits) => ({
+    ...initialGameState(),
+    hits,
+    perfect,
+    good,
+    maxCombo,
+    combo: maxCombo,
+  });
+
+  it("shows nothing before the first hit and ignores an empty chart", () => {
+    expect(getLiveStars(initialGameState(), 48)).toBe(0);
+    expect(getLiveStars(withHits(5, 5, 0), 0)).toBe(0);
+  });
+
+  it("earns a star per third of the song but never the last one before the clear", () => {
+    expect(getLiveStars(withHits(15, 15, 0), 48)).toBe(0);
+    expect(getLiveStars(withHits(16, 16, 0), 48)).toBe(1);
+    expect(getLiveStars(withHits(32, 32, 0), 48)).toBe(2);
+    expect(getLiveStars(withHits(47, 47, 0), 48)).toBe(2);
+  });
+
+  it("caps the preview by accuracy so far, with the same thresholds as the result", () => {
+    expect(getLiveStars(withHits(32, 10, 22), 48)).toBe(1);
+    expect(getLiveStars(withHits(32, 20, 12), 48)).toBe(2);
+    expect(getLiveStars(withHits(32, 32, 0, 20), 48)).toBe(2);
+  });
+
+  it("matches getStars once the Normal stage is cleared", () => {
+    const cleared = {
+      ...withHits(48, 48, 0),
+      normalCleared: true,
+      normalSnapshot: { score: 1, combo: 48, maxCombo: 48, hits: 48, perfect: 48, good: 0, misses: 0 },
+    };
+    expect(getLiveStars(cleared, 48)).toBe(getStars(cleared));
+    expect(getLiveStars(cleared, 48)).toBe(3);
   });
 });
 

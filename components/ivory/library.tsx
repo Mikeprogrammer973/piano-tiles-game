@@ -27,9 +27,9 @@ export function Library({ onPlay }: { onPlay: (s: Song) => void }) {
   );
   return (
     <View>
-      <Eyebrow>THE COLLECTION</Eyebrow>
-      <Txt style={{ fontFamily: font.display, fontSize: 49, marginTop: 7 }}>
-        Your next favorite.
+      <Eyebrow>ALL SONGS</Eyebrow>
+      <Txt style={{ fontFamily: font.display, fontSize: 32, marginTop: 7 }}>
+        Pick a song.
       </Txt>
       <Txt
         style={{ color: c.muted, marginTop: 8, marginBottom: 27, fontSize: 13 }}
@@ -142,8 +142,8 @@ export function Studio({
   return (
     <View>
       <Eyebrow color={c.accent}>LOCAL MUSIC GENERATION</Eyebrow>
-      <Txt style={{ fontFamily: font.display, fontSize: 49, marginTop: 7 }}>
-        The Infinity Studio.
+      <Txt style={{ fontFamily: font.display, fontSize: 32, marginTop: 7 }}>
+        Make a new song.
       </Txt>
       <Txt
         style={{
@@ -251,7 +251,7 @@ export function Studio({
         <View
           style={{
             flex: 1,
-            backgroundColor: "#20212b",
+            backgroundColor: c.surface,
             borderRadius: 16,
             overflow: "hidden",
             borderWidth: 1,

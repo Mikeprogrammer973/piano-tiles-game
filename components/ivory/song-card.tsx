@@ -2,8 +2,9 @@ import React from "react";
 import { Image, Pressable, View } from "react-native";
 import type { Difficulty, Song } from "@/lib/game/types";
 import { useProfile } from "@/lib/storage/profile-context";
-import { art, font, palette as c, formatTime } from "@/lib/ui/theme";
-import { Icon, IconButton, Txt } from "./primitives";
+import { getSongStats } from "@/lib/ui/song-stats";
+import { art, font, palette as c, formatNumber } from "@/lib/ui/theme";
+import { Gradient, Icon, IconButton, StarRow, Txt } from "./primitives";
 
 export function Frequency({
   color = c.accent,
@@ -47,17 +48,36 @@ export function DifficultyDots({
         <View
           key={i}
           style={{
-            width: 3,
-            height: 5 + i * 3,
-            borderRadius: 1,
-            backgroundColor: i < level ? color : c.border,
+            width: 4,
+            height: 6 + i * 3,
+            borderRadius: 2,
+            backgroundColor: i < level ? color : "#ffffff26",
           }}
         />
       ))}
-      <Txt style={{ color, fontSize: 10, marginLeft: 3 }}>{difficulty}</Txt>
+      <Txt style={{ color, fontSize: 10, marginLeft: 3, fontFamily: font.bold }}>{difficulty}</Txt>
     </View>
   );
 }
+function PlayDisc({ size = 46 }: { size?: number }) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: c.accent,
+        borderBottomWidth: 4,
+        borderBottomColor: "#0b9fc2",
+      }}
+    >
+      <Icon name="play" color="#0b1450" size={size * 0.4} />
+    </View>
+  );
+}
+/** Portrait cover card for the horizontal "hot songs" shelf. */
 export function SongCard({
   song,
   onPlay,
@@ -69,18 +89,19 @@ export function SongCard({
 }) {
   const { profile, toggleFavorite } = useProfile();
   const favorite = profile.favorites.includes(song.id);
+  const stats = getSongStats(profile, song.id);
   return (
     <View style={{ width }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Play ${song.title}`}
         onPress={() => onPlay(song)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}
+        style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}
       >
         <View
           style={{
-            height: width * 0.75,
-            borderRadius: 12,
+            height: width * 1.18,
+            borderRadius: 24,
             overflow: "hidden",
             backgroundColor: song.color,
           }}
@@ -90,46 +111,32 @@ export function SongCard({
             style={{ width: "100%", height: "100%" }}
             resizeMode="cover"
           />
+          <Gradient colors={["#14092f00", "#14092f33", "#140c3dee"]} />
           <View
             style={{
               position: "absolute",
               top: 10,
               left: 10,
-              paddingHorizontal: 8,
+              paddingHorizontal: 10,
               paddingVertical: 5,
-              borderRadius: 5,
-              backgroundColor: "#10111788",
+              borderRadius: 12,
+              backgroundColor: "#140c3d99",
             }}
           >
-            <Txt style={{ fontSize: 9, fontFamily: font.medium }}>
+            <Txt style={{ fontSize: 10, fontFamily: font.bold, letterSpacing: 0.6 }}>
               {song.genre.toUpperCase()}
             </Txt>
           </View>
-          <View
-            style={{
-              position: "absolute",
-              bottom: 10,
-              right: 10,
-              width: 32,
-              height: 32,
-              borderRadius: 16,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: c.text,
-            }}
-          >
-            <Icon name="play" color={c.background} size={14} />
+          <View style={{ position: "absolute", left: 12, right: 12, bottom: 12, gap: 6 }}>
+            <Txt numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 16 }}>
+              {song.title}
+            </Txt>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <StarRow count={stats.stars} size={15} />
+              <PlayDisc size={38} />
+            </View>
           </View>
         </View>
-        <Txt
-          numberOfLines={1}
-          style={{ fontFamily: font.medium, marginTop: 12, fontSize: 14 }}
-        >
-          {song.title}
-        </Txt>
-        <Txt style={{ fontSize: 11, marginTop: 5, color: c.muted }}>
-          {song.artist}
-        </Txt>
       </Pressable>
       <View
         style={{
@@ -147,12 +154,13 @@ export function SongCard({
             favorite ? `Unfavorite ${song.title}` : `Favorite ${song.title}`
           }
           active={favorite}
-          size={14}
+          size={15}
         />
       </View>
     </View>
   );
 }
+/** One song in a vertical list: cover, stars, best score and a big play button. */
 export function SongRow({
   song,
   index,
@@ -163,61 +171,78 @@ export function SongRow({
   onPlay: (song: Song) => void;
 }) {
   const { profile, toggleFavorite } = useProfile();
+  const stats = getSongStats(profile, song.id);
+  const favorite = profile.favorites.includes(song.id);
   return (
     <View
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 14,
-        paddingVertical: 13,
-        borderBottomWidth: 1,
-        borderBottomColor: c.border,
+        gap: 10,
+        padding: 10,
+        marginBottom: 10,
+        borderRadius: 24,
+        backgroundColor: "#ffffff12",
+        borderBottomWidth: 3,
+        borderBottomColor: "#00000033",
       }}
     >
-      <Txt style={{ width: 18, color: c.faint, fontSize: 11 }}>
-        {String(index + 1).padStart(2, "0")}
-      </Txt>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Play ${song.title}`}
         onPress={() => onPlay(song)}
-        style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 13 }}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", flex: 1, gap: 13, opacity: pressed ? 0.75 : 1 })}
       >
-        <Image
-          source={art[song.artwork]}
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 8,
-            backgroundColor: song.color,
-          }}
-        />
-        <View style={{ flex: 1 }}>
-          <Txt
-            numberOfLines={1}
-            style={{ fontFamily: font.medium, fontSize: 13 }}
+        <View style={{ width: 68, height: 68, borderRadius: 18, overflow: "hidden", backgroundColor: song.color }}>
+          <Image source={art[song.artwork]} style={{ width: "100%", height: "100%" }} />
+          <View
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              minWidth: 22,
+              paddingHorizontal: 5,
+              paddingVertical: 2,
+              borderBottomRightRadius: 10,
+              backgroundColor: "#140c3dcc",
+              alignItems: "center",
+            }}
           >
+            <Txt style={{ fontSize: 10, fontFamily: font.bold }}>{index + 1}</Txt>
+          </View>
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Txt numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 15 }}>
             {song.title}
           </Txt>
-          <Txt style={{ color: c.muted, fontSize: 10, marginTop: 6 }}>
-            {song.genre} · {song.bpm} BPM · {formatTime(song.duration)}
+          <Txt numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
+            {song.genre} · {song.bpm} BPM
           </Txt>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <StarRow count={stats.stars} size={14} />
+            {stats.bestScore > 0 && (
+              <Txt style={{ color: c.gold, fontSize: 10, fontFamily: font.bold }}>
+                BEST {formatNumber(stats.bestScore)}
+              </Txt>
+            )}
+          </View>
         </View>
       </Pressable>
       <IconButton
         name="heart"
         onPress={() => toggleFavorite(song.id)}
         label={`Toggle favorite for ${song.title}`}
-        active={profile.favorites.includes(song.id)}
-        size={16}
-      />
-      <IconButton
-        name="play"
-        onPress={() => onPlay(song)}
-        label={`Play ${song.title}`}
-        color={c.text}
+        active={favorite}
         size={17}
       />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Start ${song.title}`}
+        onPress={() => onPlay(song)}
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, transform: [{ translateY: pressed ? 2 : 0 }] })}
+      >
+        <PlayDisc />
+      </Pressable>
     </View>
   );
 }
