@@ -15,6 +15,8 @@
 - [x] **Stars and crowns:** Award Normal stars for a clear and rate accuracy/combo relative to the full Normal chart for that song. Award up to five crowns, one per complete Challenge replay; a miss freezes earned crowns. Show Normal stars and Challenge crowns in results and progress.
 - [x] **Offline compatibility:** Preserve old history, best scores, favorites and settings during migration. Persist per-track Challenge unlocks and mode-specific scores without collisions. Patterns remain deterministic and local.
 
+- [x] **Magic Tiles-style charts and backing track:** Rhythm cells (quarters, eighths, dotted syncopation, rests) replace even spacing; double tiles appear from Normal upward; long tiles are more common; every song closes on a held tonic; lane choice never re-uses a lane from the previous onset. A genre-specific bass/arpeggio piano backing track plays on the round clock, including time-shifted Challenge replays, and respects the sound and volume settings. Results show a NEW BEST badge against the best recorded before the round began. Covered by deterministic tests over every catalog song and difficulty; device audio mix and double-tile feel still need a physical phone.
+
 ## Delivery evidence
 
 - [x] The new loop passes `pnpm check`, lint, the Vitest suite and `expo export --platform all --no-bytecode` for Android/iOS/Web. Metro and API listeners are running. These checks do not constitute physical-device verification.

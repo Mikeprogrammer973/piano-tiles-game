@@ -24,6 +24,8 @@ import { useProfile } from "@/lib/storage/profile-context";
 
 export type SessionStage = "ready" | "playing" | "paused" | "finished";
 
+const ACCOMPANIMENT_MAX_LATENESS_SECONDS = 0.25;
+
 export function useGameSession(
   song: Song,
   difficulty: Difficulty,
@@ -53,6 +55,8 @@ export function useGameSession(
     holdProgress: number | null;
   } | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Index of the next backing-track event; only moves forward with the round clock. */
+  const accompanimentCursor = useRef(0);
   const normalSaved = useRef(false);
   const challengeSaved = useRef(false);
 
@@ -72,7 +76,8 @@ export function useGameSession(
     const instrument = createPiano();
     piano.current = instrument;
     let active = true;
-    instrument.prepare(chart.notes.map((n) => n.midi)).catch(() => {
+    const midis = [...chart.notes.map((n) => n.midi), ...(chart.accompaniment ?? []).map((event) => event.midi)];
+    instrument.prepare(midis).catch(() => {
       if (active) setAudioError(true);
     }).finally(() => {
       if (active) setAudioReady(true);
@@ -158,6 +163,21 @@ export function useGameSession(
     emitFeedback(lane, next);
   }, [chart, emitFeedback, exitSeconds, now]);
 
+  const playAccompaniment = useCallback((currentTime: number) => {
+    const events = chart.accompaniment;
+    if (!events) return;
+    let index = accompanimentCursor.current;
+    while (index < events.length && events[index].time <= currentTime) {
+      const event = events[index];
+      // Skip events that are already stale (frame stall or resume) instead of bursting them out.
+      if (settings.current.sound && currentTime - event.time < ACCOMPANIMENT_MAX_LATENESS_SECONDS) {
+        piano.current?.play(event.midi, settings.current.volume * event.volume);
+      }
+      index += 1;
+    }
+    accompanimentCursor.current = index;
+  }, [chart]);
+
   useEffect(() => {
     if (stage !== "playing") return;
     let frame = 0;
@@ -170,6 +190,7 @@ export function useGameSession(
         setState(next);
         if (next.lastJudgment !== previous.lastJudgment && next.lastLane !== null) emitFeedback(next.lastLane, next);
       }
+      playAccompaniment(currentTime);
       setTime(currentTime);
       if (next.finished) {
         elapsed.current = currentTime;
@@ -181,7 +202,7 @@ export function useGameSession(
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [stage, chart, now, setSessionStage, emitFeedback, exitSeconds]);
+  }, [stage, chart, now, setSessionStage, emitFeedback, exitSeconds, playAccompaniment]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (status) => {

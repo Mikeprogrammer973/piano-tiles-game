@@ -123,6 +123,12 @@ function GameRound({
   const resultScore = mode === "challenge" ? state.challengeScore : state.normalSnapshot?.score ?? state.score;
   const resultMaxCombo = mode === "challenge" ? state.challengeMaxCombo : state.normalSnapshot?.maxCombo ?? state.maxCombo;
   const resultPerfect = mode === "challenge" ? state.challengePerfect : state.normalSnapshot?.perfect ?? state.perfect;
+  // Records are written mid-round, so compare against the bests captured when the round began.
+  const initialBest = useRef({
+    normal: profile.best[`${song.id}:${difficulty}`] ?? 0,
+    challenge: profile.best[`${song.id}:${difficulty}:challenge`] ?? 0,
+  });
+  const newBest = resultScore > 0 && resultScore > (mode === "challenge" ? initialBest.current.challenge : initialBest.current.normal);
   const stars = getStars(state);
   const crowns = getCrowns(state);
   const normalNoteCount = chart.normalNoteCount ?? chart.notes.length;
@@ -364,6 +370,7 @@ function GameRound({
           stars={stars}
           crowns={crowns}
           outcome={state.outcome}
+          newBest={newBest}
           storageError={Boolean(storageError)}
           onStart={session.start}
           onResume={session.resume}
@@ -392,6 +399,7 @@ type GameStageOverlayProps = {
   stars: number;
   crowns: number;
   outcome: GameState["outcome"];
+  newBest: boolean;
   storageError: boolean;
   onStart: () => void;
   onResume: () => void;
@@ -402,7 +410,7 @@ type GameStageOverlayProps = {
 function GameStageOverlay({
   stage, song, difficulty, setDifficulty, noteCount, audioReady, audioError,
   score, currentCombo, resultScore, resultMaxCombo, resultPerfect, accuracy,
-  stars, crowns, outcome, storageError, onStart, onResume, onRetry, onClose,
+  stars, crowns, outcome, newBest, storageError, onStart, onResume, onRetry, onClose,
 }: GameStageOverlayProps) {
   const isReady = stage === "ready";
   const isPaused = stage === "paused";
@@ -420,7 +428,7 @@ function GameStageOverlay({
             <View style={{ flexDirection: "row", gap: 7, marginTop: 13 }}>
               {(["Easy", "Normal", "Hard"] as Difficulty[]).map((item) => <Chip key={item} selected={difficulty === item} onPress={() => setDifficulty(item)}>{item}</Chip>)}
             </View>
-            <Txt style={{ color: "#c2cce2", fontSize: 11, marginTop: 14 }}>TAP  ·  HOLD  ·  SLIDE</Txt>
+            <Txt style={{ color: "#c2cce2", fontSize: 11, marginTop: 14 }}>TAP  ·  HOLD  ·  SLIDE  ·  DOUBLE</Txt>
             <Button disabled={!audioReady} onPress={onStart} icon="play" style={{ width: "100%", marginTop: 14 }}>{audioReady ? "Start game" : "Preparing piano…"}</Button>
             {audioError && <Txt style={{ color: "#ffc3ca", fontSize: 10, textAlign: "center", marginTop: 9 }}>Audio unavailable. You can play silently.</Txt>}
             <Pressable accessibilityRole="button" onPress={onClose} style={{ padding: 12 }}><Txt style={{ color: "#c2cce2", fontSize: 11 }}>Back to songs</Txt></Pressable>
@@ -440,6 +448,7 @@ function GameStageOverlay({
             <Txt style={{ fontFamily: font.display, fontSize: 34, textAlign: "center", marginTop: 7 }}>{outcome === "game_over" ? "Run ended" : outcome === "challenge_complete" ? "Five crowns." : "Normal cleared."}</Txt>
             <Txt style={{ color: "#ffffff", fontFamily: font.bold, fontSize: 38, marginTop: 7 }}>{formatNumber(resultScore)}</Txt>
             <Eyebrow color="#c2cce2">FINAL SCORE</Eyebrow>
+            {newBest && <Txt accessibilityLabel="New personal best" style={{ color: "#fff2a6", fontFamily: font.bold, fontSize: 12, letterSpacing: 2, marginTop: 8, textShadowColor: "#c9a63a", textShadowRadius: 10 }}>★ NEW BEST ★</Txt>}
             <View style={{ flexDirection: "row", width: "100%", justifyContent: "space-around", marginTop: 18, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#ffffff30" }}>
               {[[`${accuracy.toFixed(1)}%`, "ACCURACY"], [`${resultMaxCombo}×`, "BEST COMBO"], [`${resultPerfect}`, "PERFECT"]].map(([value, label]) => (
                 <View key={label} style={{ alignItems: "center", gap: 5 }}><Txt style={{ fontFamily: font.bold, fontSize: 18 }}>{value}</Txt><Txt style={{ color: "#c2cce2", fontSize: 8, letterSpacing: 0.6 }}>{label}</Txt></View>
