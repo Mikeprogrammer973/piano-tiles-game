@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SONGS } from "../lib/game/catalog";
+import { generateSong, SONGS } from "../lib/game/catalog";
 import {
   advanceGame,
   createChart,
@@ -60,6 +60,130 @@ describe("music-derived replay chart", () => {
     const alternateChart = createChart(alternateSong, "Normal");
     expect(alternateChart.normalNoteCount).not.toBe(chart.normalNoteCount);
     expect(alternateChart.notesPerCrown).toBe(alternateChart.normalNoteCount);
+  });
+});
+
+const DIFFICULTIES = ["Easy", "Normal", "Hard"] as const;
+const everySong = [...SONGS, ...[11, 22, 33, 44].map((seed) => generateSong(seed * 7919))];
+
+describe("Magic Tiles style chart", () => {
+  it("keeps every song and difficulty playable: sequential ids, valid lanes, no re-tap of a lane too soon", () => {
+    for (const candidate of everySong) {
+      for (const difficulty of DIFFICULTIES) {
+        const chart = createChart(candidate, difficulty);
+        const normal = chart.notes.slice(0, chart.normalNoteCount!);
+        const label = `${candidate.id}/${difficulty}`;
+        chart.notes.forEach((note, index) => {
+          expect(`${label}#${index}:${note.id}`).toBe(`${label}#${index}:${index}`);
+          expect(note.lane).toBeGreaterThanOrEqual(0);
+          expect(note.lane).toBeLessThanOrEqual(3);
+          expect(note.midi).toBeGreaterThanOrEqual(48);
+          expect(note.midi).toBeLessThanOrEqual(84);
+        });
+        const onsets = [...new Set(normal.map((note) => note.time))];
+        for (let index = 1; index < onsets.length; index += 1) {
+          expect(onsets[index] - onsets[index - 1]).toBeGreaterThanOrEqual(0.19);
+        }
+        for (let index = 1; index < normal.length; index += 1) {
+          for (let earlier = index - 1; earlier >= 0 && normal[index].time - normal[earlier].time < 0.3; earlier -= 1) {
+            if (normal[index].time === normal[earlier].time) continue;
+            expect(`${label}: ${earlier}->${index} lane ${normal[earlier].lane}`).not.toBe(`${label}: ${earlier}->${index} lane ${normal[index].lane}`);
+          }
+        }
+      }
+    }
+  });
+
+  it("varies the rhythm instead of spacing every tile evenly", () => {
+    for (const candidate of SONGS) {
+      for (const difficulty of DIFFICULTIES) {
+        const chart = createChart(candidate, difficulty);
+        const onsets = [...new Set(chart.notes.slice(0, chart.normalNoteCount!).map((note) => note.time))];
+        const gaps = new Set<number>();
+        for (let index = 1; index < onsets.length; index += 1) gaps.add(Math.round((onsets[index] - onsets[index - 1]) * 1000));
+        expect(gaps.size).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("adds double tiles from Normal upward, never on Easy, always as two taps in different lanes", () => {
+    let normalDoubles = 0;
+    let hardDoubles = 0;
+    for (const candidate of SONGS) {
+      for (const difficulty of DIFFICULTIES) {
+        const chart = createChart(candidate, difficulty);
+        const groups = new Map<number, Note[]>();
+        for (const note of chart.notes.slice(0, chart.normalNoteCount!)) groups.set(note.time, [...(groups.get(note.time) ?? []), note]);
+        for (const group of groups.values()) {
+          expect(group.length).toBeLessThanOrEqual(2);
+          if (group.length < 2) continue;
+          expect(difficulty).not.toBe("Easy");
+          expect(group[0].lane).not.toBe(group[1].lane);
+          expect(group.every((note) => !note.kind || note.kind === "tap")).toBe(true);
+          if (difficulty === "Normal") normalDoubles += 1;
+          else hardDoubles += 1;
+        }
+      }
+    }
+    expect(normalDoubles).toBeGreaterThan(0);
+    expect(hardDoubles).toBeGreaterThan(normalDoubles);
+  });
+
+  it("closes the Normal stage on a long held tile and repeats it in every Challenge replay", () => {
+    for (const difficulty of DIFFICULTIES) {
+      const chart = createChart(song, difficulty);
+      const count = chart.normalNoteCount!;
+      for (let replay = 0; replay <= 5; replay += 1) {
+        const last = chart.notes[replay * count + count - 1];
+        expect(last.kind).toBe("hold");
+      }
+    }
+  });
+
+  it("generates a sorted piano backing track inside the bundled sample range, repeated for each Challenge replay", () => {
+    const chart = createChart(song, "Normal");
+    const events = chart.accompaniment!;
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.length % 6).toBe(0);
+    for (let index = 0; index < events.length; index += 1) {
+      if (index > 0) expect(events[index].time).toBeGreaterThanOrEqual(events[index - 1].time);
+      expect(events[index].midi).toBeGreaterThanOrEqual(48);
+      expect(events[index].midi).toBeLessThanOrEqual(84);
+      expect(events[index].volume).toBeGreaterThan(0);
+      expect(events[index].volume).toBeLessThanOrEqual(1);
+    }
+    expect(events[0].time).toBeGreaterThanOrEqual(2);
+    const perReplay = events.length / 6;
+    const normalPitches = events.slice(0, perReplay).map((event) => event.midi);
+    const secondReplayPitches = events.filter((event) => event.time > chart.notes[chart.normalNoteCount!].time - 0.01).slice(0, perReplay).map((event) => event.midi);
+    expect(secondReplayPitches).toEqual(normalPitches);
+    expect(createChart(song, "Normal").accompaniment).toEqual(events);
+  });
+});
+
+describe("double tiles in the engine", () => {
+  it("scores both tiles of a double with two fingers and clears only after both", () => {
+    const left: Note = { id: 0, lane: 0, time: 1, midi: 60, kind: "tap" };
+    const right: Note = { id: 1, lane: 3, time: 1, midi: 67, kind: "tap" };
+    const chart = simpleChart([left, right], 2);
+    let state = pressLane(initialGameState(), chart, 0, 1, left.id, true, 0.6, 1).state;
+    expect(state.hits).toBe(1);
+    expect(state.finished).toBe(false);
+    state = pressLane(state, chart, 3, 1.01, right.id, true, 0.6, 2).state;
+    expect(state.hits).toBe(2);
+    expect(state.combo).toBe(2);
+    expect(state.misses).toBe(0);
+    expect(state.normalCleared).toBe(true);
+  });
+
+  it("ends the run when one tile of a double is left untouched", () => {
+    const left: Note = { id: 0, lane: 0, time: 1, midi: 60, kind: "tap" };
+    const right: Note = { id: 1, lane: 3, time: 1, midi: 67, kind: "tap" };
+    const chart = simpleChart([left, right], 2);
+    let state = pressLane(initialGameState(), chart, 0, 1, left.id, true, 0.6, 1).state;
+    state = advanceGame(state, chart, 1 + 0.6 + 0.01, 0.6);
+    expect(state.outcome).toBe("game_over");
+    expect(state.lastLane).toBe(3);
   });
 });
 

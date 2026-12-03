@@ -16,6 +16,12 @@ Refazer a tela de partida como uma arena retrato full-screen, sem navegação do
 
 O HUD segue a composição compacta das capturas oficiais de Magic Tiles 3: saída, som e pausa discretos no topo; progresso de estrelas no Normal ou coroas no Challenge numa faixa fina; score grande e combo abaixo; o alvo fica na parte inferior do tabuleiro e recebe feedback curto e localizado (PERFECT/GOOD/COOL/MISS, EARLY/LATE). Nenhum rótulo ou painel deve cobrir tiles ativos. Ready, paused e result mantêm a arena como pano de fundo e usam uma única hierarquia curta de título, resultado e ações; sem uma segunda tela genérica de catálogo ou scroll card. Interface em inglês, controles acessíveis e safe areas respeitadas.
 
+## Charts e trilha de acompanhamento
+
+Os charts seguem uma grade de compassos (4 unidades rítmicas), não um espaçamento fixo: semínimas, colcheias (só quando o intervalo fica ≥ 0,2 s), figuras pontuadas, pausas e tiles longos em notas sustentadas. A dificuldade define a unidade (Easy 1, Normal 0,72, Hard 0,5 batida) e as chances de hold, slide e tile duplo. Tile duplo = duas notas tap no mesmo instante em lanes diferentes, julgadas separadamente (um dedo cada); não existe no Easy, nunca em sequência, e nunca repete uma lane do instante anterior. A última nota do Normal é sempre um hold na tônica.
+
+`chart.accompaniment` guarda eventos de baixo/arpejo (padrão por gênero, acordes iguais aos da melodia). `use-game-session.ts` os toca pelo relógio do jogo, com o volume do usuário, pulando eventos atrasados mais de 0,25 s; nas repetições do Challenge os eventos acompanham a velocidade dos tiles.
+
 ## Estrutura
 
 - `lib/game/types.ts` e `engine.ts`: notas tap/hold/slide, chart Normal+Challenge, press/release/slide, timing, scoring, coroas e ratings puros.

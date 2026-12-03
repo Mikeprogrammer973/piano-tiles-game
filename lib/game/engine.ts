@@ -1,5 +1,6 @@
 import { createSeededRandom, hashString } from "./seed";
 import type {
+  AccompanimentNote,
   ActiveManeuver,
   Chart,
   Difficulty,
@@ -87,86 +88,196 @@ export function getCrowns(state: GameState): 0 | 1 | 2 | 3 | 4 | 5 {
   return Math.min(MAX_CROWNS, state.crowns) as 0 | 1 | 2 | 3 | 4 | 5;
 }
 
+/** Rhythm cells last two units (half a bar). Positive = tile length in units, negative = rest. */
+type RhythmCell = number[];
+const PLAIN_CELLS: RhythmCell[] = [[1, 1], [1, 1], [1, 1], [2], [2]];
+const SYNCOPATED_CELLS: RhythmCell[] = [[0.5, 0.5, 1], [1, 0.5, 0.5], [1.5, 0.5], [0.5, 1, 0.5], [0.5, 0.5, 0.5, 0.5]];
+const REST_CELLS: RhythmCell[] = [[1, -1], [-1, 1]];
+/** Dotted figures spanning a full bar; they work at any tempo, unlike eighth-note cells. */
+const CROSS_CELLS: RhythmCell[] = [[1.5, 1.5, 1], [1, 1.5, 1.5], [1.5, 1, 1.5]];
+
+/** Tiles closer than this in time are not reliably tappable on a phone. */
+const MIN_TILE_GAP_SECONDS = 0.2;
+const MIN_UNIT_SECONDS = 0.26;
+const UNITS_PER_BAR = 4;
+
+interface DifficultyTuning {
+  /** One rhythm unit, in beats of the song. */
+  unitBeats: number;
+  noteTarget: number;
+  syncopation: number;
+  cross: number;
+  rests: number;
+  doubles: number;
+  holds: number;
+  slides: number;
+}
+
+const TUNING: Record<Difficulty, DifficultyTuning> = {
+  Easy: { unitBeats: 1, noteTarget: 32, syncopation: 0.15, cross: 0.1, rests: 0.1, doubles: 0, holds: 0.4, slides: 0.12 },
+  Normal: { unitBeats: 0.72, noteTarget: 48, syncopation: 0.3, cross: 0.16, rests: 0.07, doubles: 0.09, holds: 0.34, slides: 0.16 },
+  Hard: { unitBeats: 0.5, noteTarget: 72, syncopation: 0.4, cross: 0.2, rests: 0.05, doubles: 0.14, holds: 0.26, slides: 0.18 },
+};
+
+interface AccompanimentStep {
+  /** Position inside the bar, in rhythm units. */
+  unit: number;
+  /** Scale-degree offset from the current chord root. */
+  degree: number;
+  volume: number;
+}
+
+const ACCOMPANIMENT: Record<Exclude<Genre, "All">, AccompanimentStep[]> = {
+  Classical: [{ unit: 0, degree: 0, volume: 0.55 }, { unit: 1, degree: 4, volume: 0.3 }, { unit: 2, degree: 2, volume: 0.36 }, { unit: 3, degree: 4, volume: 0.3 }],
+  Ambient: [{ unit: 0, degree: 0, volume: 0.5 }, { unit: 2, degree: 4, volume: 0.32 }],
+  Cinematic: [{ unit: 0, degree: 0, volume: 0.62 }, { unit: 2, degree: 0, volume: 0.4 }, { unit: 3, degree: 4, volume: 0.28 }],
+  Electronic: [{ unit: 0, degree: 0, volume: 0.55 }, { unit: 1.5, degree: 0, volume: 0.32 }, { unit: 2, degree: 4, volume: 0.4 }, { unit: 3.5, degree: 2, volume: 0.28 }],
+};
+
+function noteEnd(note: Note): number {
+  return note.kind === "hold" || note.kind === "slide" ? note.endTime : note.time;
+}
+
+function pickRhythmCell(random: () => number, tuning: DifficultyTuning, unit: number, cellIndex: number, previousWasRest: boolean): RhythmCell {
+  const canSubdivide = unit * 0.5 >= MIN_TILE_GAP_SECONDS;
+  if (cellIndex >= 2 && !previousWasRest && random() < tuning.rests) {
+    return REST_CELLS[Math.floor(random() * REST_CELLS.length)];
+  }
+  if (canSubdivide && random() < tuning.syncopation) {
+    return SYNCOPATED_CELLS[Math.floor(random() * SYNCOPATED_CELLS.length)];
+  }
+  if (random() < tuning.cross) {
+    return CROSS_CELLS[Math.floor(random() * CROSS_CELLS.length)];
+  }
+  return PLAIN_CELLS[Math.floor(random() * PLAIN_CELLS.length)];
+}
+
 /**
  * Deterministically creates a finite Normal stage followed by five Challenge
  * crowns. Song.duration is deliberately not read: a miss or five crowns ends play.
+ *
+ * The Normal stage is written the way a Magic Tiles chart is: a melody over a
+ * bar grid with varied rhythm (quarters, eighths, syncopation, rests), long
+ * tiles on sustained notes, occasional double tiles (two lanes at once) and a
+ * long closing note, plus a bass/arpeggio accompaniment on the same grid.
  */
 export function createChart(song: Song, difficulty: Difficulty): Chart {
+  const tuning = TUNING[difficulty] ?? TUNING.Normal;
   const bpm = bounded(song.bpm, 96, 48, 160);
   const beat = 60 / bpm;
-  const baseSpacing = difficulty === "Easy" ? beat : difficulty === "Hard" ? beat * 0.5 : beat * 0.72;
+  const unit = Math.max(MIN_UNIT_SECONDS, beat * tuning.unitBeats);
   const random = createSeededRandom(song.seed ^ hashString(song.id) ^ hashString(song.genre));
-  const baseNormalCount = difficulty === "Easy" ? 32 : difficulty === "Hard" ? 72 : 48;
   const tempoFactor = bounded(bpm / 96, 0.75, 0.75, 1.3);
-  const phraseCount = Math.max(3, Math.round(baseNormalCount * tempoFactor / 8) + Math.floor(random() * 3) - 1);
-  const normalNoteCount = phraseCount * 8;
-  const notesPerCrown = normalNoteCount;
-  const challengeNoteCount = normalNoteCount * MAX_CROWNS;
+  const phraseCount = Math.max(3, Math.round(tuning.noteTarget * tempoFactor / 8) + Math.floor(random() * 3) - 1);
+  const noteTarget = phraseCount * 8;
   const profile = PROFILES[song.genre] ?? PROFILES.Classical;
   const root = 48 + [0, 2, 4, 5, 7, 9][Math.floor(random() * 6)];
   const motif = profile.motifs[Math.floor(random() * profile.motifs.length)];
   const laneOffset = Math.floor(random() * 4);
   const mirror = random() < 0.5;
   const normalNotes: Note[] = [];
-  let cursor = LEAD_IN_SECONDS;
-  let lastLane = -1;
+  const timeAt = (units: number) => Math.round((LEAD_IN_SECONDS + units * unit) * 1e6) / 1e6;
+  let cursor = 0;
+  let melodyIndex = 0;
+  let cellIndex = 0;
+  let lastLanes: number[] = [];
+  let previousWasRest = false;
+  let previousWasDouble = false;
 
-  for (let index = 0; index < normalNoteCount; index += 1) {
-    const ornament = random();
-    const phrase = Math.floor(index / 16);
-    const harmony = profile.progression[Math.floor(phrase / 2) % profile.progression.length];
-    const contour = motif[index % motif.length];
-    const degree = profile.scale.length + harmony + contour + (ornament > 0.55 ? 1 : 0);
-    let lane = (profile.lanes[index % profile.lanes.length] + laneOffset) % 4;
-    if (mirror && phrase % 2 === 1) lane = 3 - lane;
-    if (lane === lastLane) lane = (lane + 1 + Math.floor(random() * 2)) % 4;
+  while (normalNotes.length < noteTarget) {
+    const cell = pickRhythmCell(random, tuning, unit, cellIndex, previousWasRest);
+    previousWasRest = cell.some((length) => length < 0);
+    cellIndex += 1;
+    for (const length of cell) {
+      if (length < 0) {
+        cursor += -length;
+        continue;
+      }
+      if (normalNotes.length >= noteTarget) break;
+      const index = normalNotes.length;
+      const time = timeAt(cursor);
+      const span = length * unit;
+      const phrase = Math.floor(melodyIndex / 16);
+      const harmony = profile.progression[Math.floor(cursor / (UNITS_PER_BAR * 2)) % profile.progression.length];
+      const contour = motif[melodyIndex % motif.length];
+      const degree = profile.scale.length + harmony + contour + (random() > 0.55 ? 1 : 0);
+      let lane = (profile.lanes[melodyIndex % profile.lanes.length] + laneOffset) % 4;
+      if (mirror && phrase % 2 === 1) lane = 3 - lane;
+      const previousLanes = lastLanes;
+      if (lastLanes.includes(lane)) {
+        const free = [0, 1, 2, 3].filter((candidate) => !lastLanes.includes(candidate));
+        lane = free[Math.floor(random() * free.length)];
+      }
+      const midi = scalePitch(root, degree, profile.scale);
+      const isFinal = index + 1 === noteTarget;
+      const roll = random();
+      const isLong = length >= 1.5;
+      const holdDuration = span * 0.88;
+      const slideDuration = Math.min(beat * 0.75, span * 0.88);
+      melodyIndex += 1;
+      const wasDouble = previousWasDouble;
+      previousWasDouble = false;
 
-    const roll = random();
-    const kind = index > 2 && index % 13 === 8 && roll < 0.72
-      ? "slide"
-      : index > 2 && index % 9 === 5 && roll < 0.8
-        ? "hold"
-        : "tap";
-    const duration = kind === "slide" ? beat * 0.75 : kind === "hold" ? beat * 1.5 : 0;
-    const time = Math.round(cursor * 1e6) / 1e6;
-    const midi = scalePitch(root, degree, profile.scale);
-
-    if (kind === "slide") {
-      const direction = lane >= 2 ? -1 : 1;
-      const firstLane = lane + direction;
-      const lastSlideLane = firstLane + direction;
-      normalNotes.push({
-        id: index,
-        lane,
-        time,
-        midi,
-        kind: "slide",
-        endTime: time + duration,
-        path: [
-          { lane: firstLane, time: time + duration / 2 },
-          { lane: lastSlideLane, time: time + duration },
-        ],
-      });
-      lastLane = lastSlideLane;
-    } else if (kind === "hold") {
-      normalNotes.push({ id: index, lane, time, midi, kind: "hold", endTime: time + duration });
-      lastLane = lane;
-    } else {
-      normalNotes.push({ id: index, lane, time, midi, kind: "tap" });
-      lastLane = lane;
+      if (isFinal) {
+        // Close the piece on a long tile held for two units.
+        normalNotes.push({ id: index, lane, time, midi: scalePitch(root, profile.scale.length, profile.scale), kind: "hold", endTime: time + 2 * unit * 0.88 });
+        lastLanes = [lane];
+        cursor += 2;
+      } else if (isLong && index > 4 && roll >= tuning.holds && roll < tuning.holds + tuning.slides && slideDuration >= 0.34) {
+        const direction = lane >= 2 ? -1 : 1;
+        const firstLane = lane + direction;
+        const lastSlideLane = firstLane + direction;
+        normalNotes.push({
+          id: index, lane, time, midi, kind: "slide", endTime: time + slideDuration,
+          path: [{ lane: firstLane, time: time + slideDuration / 2 }, { lane: lastSlideLane, time: time + slideDuration }],
+        });
+        lastLanes = [lastSlideLane];
+        cursor += length;
+      } else if (isLong && index > 2 && roll < tuning.holds && holdDuration >= 0.3) {
+        normalNotes.push({ id: index, lane, time, midi, kind: "hold", endTime: time + holdDuration });
+        lastLanes = [lane];
+        cursor += length;
+      } else {
+        normalNotes.push({ id: index, lane, time, midi, kind: "tap" });
+        lastLanes = [lane];
+        const onBeat = Number.isInteger(cursor);
+        const doubleAllowed = tuning.doubles > 0 && index >= 8 && index + 2 <= noteTarget - 1 && onBeat && length >= 1 && !wasDouble;
+        const partners = [0, 1, 2, 3].filter((candidate) => candidate !== lane && !previousLanes.includes(candidate));
+        if (doubleAllowed && partners.length > 0 && random() < tuning.doubles) {
+          const second = partners[Math.floor(random() * partners.length)];
+          normalNotes.push({ id: index + 1, lane: second, time, midi: scalePitch(root, degree + 2, profile.scale), kind: "tap" });
+          lastLanes = [lane, second];
+          previousWasDouble = true;
+        }
+        cursor += length;
+      }
     }
-    const rest = kind === "slide" ? duration + baseSpacing * 0.2 : kind === "hold" ? duration + baseSpacing : baseSpacing;
-    cursor += rest;
   }
 
-  const normalTail = normalNotes.reduce((latest, note) => Math.max(latest, note.kind === "hold" || note.kind === "slide" ? note.endTime : note.time), LEAD_IN_SECONDS);
-  const loopSpan = normalTail - LEAD_IN_SECONDS + baseSpacing;
+  const normalNoteCount = normalNotes.length;
+  const notesPerCrown = normalNoteCount;
+  const challengeNoteCount = normalNoteCount * MAX_CROWNS;
+  const normalTail = normalNotes.reduce((latest, note) => Math.max(latest, noteEnd(note)), LEAD_IN_SECONDS);
+
+  const normalAccompaniment: AccompanimentNote[] = [];
+  const bars = Math.ceil((normalTail - LEAD_IN_SECONDS) / (UNITS_PER_BAR * unit)) + 1;
+  for (let bar = 0; bar < bars; bar += 1) {
+    const chord = profile.progression[Math.floor(bar / 2) % profile.progression.length];
+    for (const step of ACCOMPANIMENT[song.genre] ?? ACCOMPANIMENT.Classical) {
+      const time = timeAt(bar * UNITS_PER_BAR + step.unit);
+      if (time > normalTail + unit) continue;
+      normalAccompaniment.push({ time, midi: scalePitch(root, chord + step.degree, profile.scale), volume: step.volume });
+    }
+  }
+
+  const loopSpan = normalTail - LEAD_IN_SECONDS + unit;
   const notes: Note[] = [...normalNotes];
-  let challengeStart = normalTail + baseSpacing;
+  const accompaniment: AccompanimentNote[] = [...normalAccompaniment];
+  let challengeStart = normalTail + unit;
   for (let crown = 0; crown < MAX_CROWNS; crown += 1) {
     const speed = getChallengeSpeed(crown * notesPerCrown, notesPerCrown);
+    const shift = (value: number) => challengeStart + (value - LEAD_IN_SECONDS) / speed;
     for (const original of normalNotes) {
-      const shift = (value: number) => challengeStart + (value - LEAD_IN_SECONDS) / speed;
       const id = normalNoteCount + crown * normalNoteCount + original.id;
       if (original.kind === "slide") {
         notes.push({
@@ -182,10 +293,12 @@ export function createChart(song: Song, difficulty: Difficulty): Chart {
         notes.push({ ...original, id, time: shift(original.time) });
       }
     }
+    for (const event of normalAccompaniment) accompaniment.push({ ...event, time: shift(event.time) });
     challengeStart += loopSpan / speed;
   }
-  const tail = notes.reduce((latest, note) => Math.max(latest, note.kind === "hold" || note.kind === "slide" ? note.endTime : note.time), 0);
-  return { notes, duration: tail + WINDOW_SECONDS + 0.05, normalNoteCount, challengeNoteCount, notesPerCrown };
+  accompaniment.sort((first, second) => first.time - second.time);
+  const tail = notes.reduce((latest, note) => Math.max(latest, noteEnd(note)), 0);
+  return { notes, accompaniment, duration: tail + WINDOW_SECONDS + 0.05, normalNoteCount, challengeNoteCount, notesPerCrown };
 }
 
 export function initialGameState(): GameState {

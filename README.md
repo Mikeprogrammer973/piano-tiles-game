@@ -6,6 +6,8 @@ IVORY is an offline-first piano rhythm game built with React Native, Expo SDK 58
 
 Choose a track in Discover or Library, choose Easy / Normal / Hard, then tap the visible tile in its lane. PERFECT and COOL timing build score and combo; a missed tile ends the run. Hold and slide notes, Normal-to-Challenge progression, stars and crowns are part of the local skill loop. Progress and settings stay on the device; the game does not require an online database or account.
 
+Charts are written like a Magic Tiles song rather than a metronome: quarter and eighth rhythms, dotted syncopation, rests, long tiles on sustained notes, **double tiles** (two lanes at once, from Normal upward) and a long closing note. A bass-and-arpeggio piano backing track plays on the same bar grid while your taps play the melody, so the piece sounds complete between touches.
+
 The included library contains 16 original compositions, not commercial recordings. Infinity Studio creates deterministic, genre-specific melodies and charts from local seeds. Commercial recordings require appropriate licensing before distribution.
 
 ## Local development
@@ -32,7 +34,7 @@ GitHub Actions runs typecheck, lint, tests and a multi-platform Expo export on p
 
 ## Architecture
 
-- `lib/game/`: deterministic song catalog, chart generation, scoring and judgment logic.
+- `lib/game/`: deterministic song catalog, rhythm-aware chart generation (melody tiles plus backing track), scoring and judgment logic.
 - `hooks/use-game-session.ts`: game clock, input, audio/haptics integration and round lifecycle.
 - `components/ivory/`: Discover, Library, Infinity Studio, Progress, Settings and gameplay UI.
 - `lib/audio/`: Web Audio and bundled native piano-like samples.

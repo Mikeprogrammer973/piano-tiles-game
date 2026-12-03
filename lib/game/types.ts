@@ -57,8 +57,22 @@ export interface Song {
   procedural?: boolean;
 }
 
+/**
+ * Backing-track piano event played automatically on the round clock (bass and
+ * arpeggio). The player's taps trigger the melody; this keeps the song sounding
+ * like a full piece between taps, as in Magic Tiles.
+ */
+export interface AccompanimentNote {
+  time: number;
+  midi: number;
+  /** Relative loudness, 0–1, multiplied by the player's volume setting. */
+  volume: number;
+}
+
 export interface Chart {
   notes: Note[];
+  /** Sorted by time; absent in hand-built test charts. */
+  accompaniment?: AccompanimentNote[];
   /** Last note tail plus its late judgment window; never taken from Song.duration. */
   duration: number;
   mode?: PlayMode;
