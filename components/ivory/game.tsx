@@ -124,11 +124,11 @@ function GameRound({
   const resultMaxCombo = mode === "challenge" ? state.challengeMaxCombo : state.normalSnapshot?.maxCombo ?? state.maxCombo;
   const resultPerfect = mode === "challenge" ? state.challengePerfect : state.normalSnapshot?.perfect ?? state.perfect;
   // Records are written mid-round, so compare against the bests captured when the round began.
-  const initialBest = useRef({
+  const [initialBest] = useState(() => ({
     normal: profile.best[`${song.id}:${difficulty}`] ?? 0,
     challenge: profile.best[`${song.id}:${difficulty}:challenge`] ?? 0,
-  });
-  const newBest = resultScore > 0 && resultScore > (mode === "challenge" ? initialBest.current.challenge : initialBest.current.normal);
+  }));
+  const newBest = resultScore > 0 && resultScore > (mode === "challenge" ? initialBest.challenge : initialBest.normal);
   const stars = getStars(state);
   const crowns = getCrowns(state);
   const normalNoteCount = chart.normalNoteCount ?? chart.notes.length;
