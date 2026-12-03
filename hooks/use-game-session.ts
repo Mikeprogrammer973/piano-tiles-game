@@ -17,7 +17,8 @@ import {
   releaseLane,
   advanceGame,
 } from "@/lib/game/engine";
-import type { Song, Difficulty, GameState, PlayMode, Judgment } from "@/lib/game/types";
+import type { Song, Difficulty, GameState, PlayMode, Judgment, Note } from "@/lib/game/types";
+import { TAP_EFFECT_SECONDS } from "@/lib/ui/board-fx";
 import { createPiano } from "@/lib/audio/piano";
 import type { Piano } from "@/lib/audio/types";
 import { useProfile } from "@/lib/storage/profile-context";
@@ -25,6 +26,16 @@ import { useProfile } from "@/lib/storage/profile-context";
 export type SessionStage = "ready" | "playing" | "paused" | "finished";
 
 const ACCOMPANIMENT_MAX_LATENESS_SECONDS = 0.25;
+
+/** A landed touch, kept briefly so the board can animate it from the round clock. */
+export interface TapMark {
+  noteId: number;
+  lane: number;
+  /** Round-clock time of the touch. */
+  at: number;
+  kind: NonNullable<Note["kind"]>;
+  judgment: Exclude<Judgment, "MISS">;
+}
 
 export function useGameSession(
   song: Song,
@@ -54,6 +65,7 @@ export function useGameSession(
     offset: number | null;
     holdProgress: number | null;
   } | null>(null);
+  const [taps, setTaps] = useState<TapMark[]>([]);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Index of the next backing-track event; only moves forward with the round clock. */
   const accompanimentCursor = useRef(0);
@@ -149,9 +161,15 @@ export function useGameSession(
     stateRef.current = result.state;
     setState(result.state);
     emitFeedback(lane, result.state);
-    if (result.note && settings.current.sound)
-      piano.current?.play(result.note.midi, settings.current.volume);
-    return result.note;
+    const landed = result.note;
+    const judgment = result.state.lastJudgment;
+    if (landed && judgment && judgment !== "MISS") {
+      const mark: TapMark = { noteId: landed.id, lane, at: currentTime, kind: landed.kind ?? "tap", judgment };
+      setTaps((previous) => [...previous.filter((item) => currentTime - item.at < TAP_EFFECT_SECONDS), mark]);
+    }
+    if (landed && settings.current.sound)
+      piano.current?.play(landed.midi, settings.current.volume);
+    return landed;
   }, [chart, emitFeedback, exitSeconds, now]);
 
   const release = useCallback((lane: number, pointerId?: number) => {
@@ -277,6 +295,7 @@ export function useGameSession(
     audioReady,
     audioError,
     flash,
+    taps,
     mode,
     speed: state.normalCleared ? getChallengeSpeed(state.challengeHits, chart.notesPerCrown ?? chart.normalNoteCount ?? 1) : 1,
     press,

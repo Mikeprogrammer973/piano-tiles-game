@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Polyline } from "react-native-svg";
 import type { Difficulty, GameState, Song } from "@/lib/game/types";
 import {
   getChallengeAccuracy,
@@ -18,11 +19,13 @@ import {
   getNormalAccuracy,
   getStars,
   getTileExitSeconds,
+  LEAD_IN_SECONDS,
   TILE_TARGET_Y_RATIO,
   TILE_TRAVEL_VIEWPORTS,
 } from "@/lib/game/engine";
 import { useGameSession } from "@/hooks/use-game-session";
 import { useProfile } from "@/lib/storage/profile-context";
+import { getBeatPulse, getHoldFill, getTapEffect } from "@/lib/ui/board-fx";
 import {
   art,
   font,
@@ -96,7 +99,7 @@ function GameRound({
   );
   const { profile, updateSettings, storageError } = useProfile();
   const session = useGameSession(song, difficulty, sessionId, tileExitForSpeed);
-  const { chart, state, stage, time, press, release, getTime, mode, speed: speedMultiplier } = session;
+  const { chart, state, stage, time, taps, press, release, getTime, mode, speed: speedMultiplier } = session;
   const targetY = boardHeight * TILE_TARGET_Y_RATIO;
   const fallSpeed = (boardHeight / TILE_TRAVEL_VIEWPORTS) * speedMultiplier;
   const tileExitSeconds = getTileExitSeconds(boardHeight, tileHeight, speedMultiplier);
@@ -122,6 +125,7 @@ function GameRound({
   }, [impactPulse, lastFlash]);
   const impactOpacity = impactPulse.interpolate({ inputRange: [0, 1], outputRange: [0.75, 0] });
   const impactScale = impactPulse.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1.45] });
+  const missOpacity = impactPulse.interpolate({ inputRange: [0, 1], outputRange: [0.42, 0] });
   const accuracy = mode === "challenge" ? getChallengeAccuracy(state) : getNormalAccuracy(state);
   const resultScore = mode === "challenge" ? state.challengeScore : state.normalSnapshot?.score ?? state.score;
   const resultMaxCombo = mode === "challenge" ? state.challengeMaxCombo : state.normalSnapshot?.maxCombo ?? state.maxCombo;
@@ -141,6 +145,9 @@ function GameRound({
   const progressPercent = phaseTotal ? (phaseHits / phaseTotal) * 100 : 0;
   const liveStars = mode === "normal" ? getLiveStars(state, normalNoteCount) : 0;
   const laneWidth = boardWidth / 4;
+  const beatPulse = stage === "playing" && time >= LEAD_IN_SECONDS ? getBeatPulse(time - LEAD_IN_SECONDS, song.bpm) : 0;
+  const lastTap = taps.length ? taps[taps.length - 1] : undefined;
+  const scorePop = lastTap ? getTapEffect(time - lastTap.at)?.scorePop ?? 1 : 1;
   const beamHeight = boardHeight * 0.34;
   // Notes sharing one time are a double tile; they get a marker so the pair reads at a glance.
   const doubleTimes = useMemo(() => {
@@ -246,6 +253,12 @@ function GameRound({
             style={{ position: "absolute", left: lane * laneWidth, width: laneWidth, height: "100%", backgroundColor: tint, borderLeftWidth: lane > 0 ? 1 : 0, borderColor: "#ffffff2e" }}
           />
         ))}
+        {beatPulse > 0 && (
+          <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#ffffff", opacity: beatPulse * 0.06 }} />
+        )}
+        {state.heldLanes.map((lane) => (
+          <View key={`held-${lane}`} pointerEvents="none" style={{ position: "absolute", left: lane * laneWidth, width: laneWidth, top: 0, bottom: 0, backgroundColor: "#7ff3ff", opacity: 0.12 }} />
+        ))}
         <View
           pointerEvents="none"
           style={{ position: "absolute", left: 0, right: 0, top: targetY - 1, height: 2, backgroundColor: "#ffffff66", zIndex: 2 }}
@@ -279,13 +292,29 @@ function GameRound({
           </Animated.View>
         )}
         <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Svg width={boardWidth} height={boardHeight} style={{ position: "absolute", top: 0, left: 0 }}>
+            {visible.flatMap((note) => note.kind === "slide" ? [(
+              <Polyline
+                key={`slide-line-${note.id}`}
+                points={[{ lane: note.lane, time: note.time }, ...note.path]
+                  .map((point) => `${point.lane * laneWidth + laneWidth / 2},${targetY - (point.time - time) * fallSpeed}`)
+                  .join(" ")}
+                stroke="#ffffff"
+                strokeOpacity={0.7}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            )] : [])}
+          </Svg>
           {visible.map((note) => {
             const activeHold = note.kind === "hold"
               ? state.active.find((active) => active.id === note.id && active.kind === "hold")
               : undefined;
-            const holdProgress = note.kind === "hold" && activeHold
-              ? Math.max(0, Math.min(1, (time - note.time) / Math.max(0.001, note.endTime - note.time)))
-              : 0;
+            const holdFill = note.kind === "hold" && activeHold
+              ? getHoldFill({ time, noteTime: note.time, endTime: note.endTime, fallSpeed, tileHeight })
+              : null;
             const isDouble = note.kind === "tap" && doubleTimes.has(note.time);
             const noteHeight = note.kind === "hold" ? tileHeight + (note.endTime - note.time) * fallSpeed : tileHeight;
             return (
@@ -312,17 +341,18 @@ function GameRound({
                     <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.accent }} />
                   </View>
                 )}
-                {note.kind === "hold" && activeHold && (
+                {holdFill && (
                   <View
                     style={{
                       position: "absolute",
                       left: 0,
                       right: 0,
-                      bottom: 0,
-                      height: `${holdProgress * 100}%`,
+                      top: holdFill.top,
+                      height: holdFill.height,
                       backgroundColor: "#2de2ff",
-                      borderTopWidth: 2,
-                      borderColor: "#c8fbff",
+                      borderTopWidth: 3,
+                      borderColor: "#e6fdff",
+                      opacity: 0.86 + 0.14 * Math.sin(time * 22),
                     }}
                   />
                 )}
@@ -332,7 +362,75 @@ function GameRound({
           {visible.flatMap((note) => note.kind === "slide" ? note.path.map((point, index) => (
             <View key={`slide-${note.id}-${index}`} style={{ position: "absolute", left: point.lane * laneWidth + laneWidth / 2 - 8, top: targetY - 8, transform: [{ translateY: -(point.time - time) * fallSpeed }], width: 16, height: 16, borderRadius: 8, backgroundColor: "#ffffff", borderWidth: 3, borderColor: c.violet, zIndex: 3 }} />
           )) : [])}
+          {state.active.filter((item) => item.kind === "hold").map((item) => {
+            const held = chart.notes[item.id];
+            if (!held) return null;
+            const pulse = 0.8 + 0.2 * Math.sin(time * 22);
+            return (
+              <View key={`hold-glow-${item.id}`} style={{ position: "absolute", left: held.lane * laneWidth, width: laneWidth, top: targetY - 150, height: 150 + 6, zIndex: 3, opacity: pulse }}>
+                <Gradient colors={["#2de2ff00", "#2de2ffb3"]} />
+                <View style={{ position: "absolute", left: 8, right: 8, bottom: 0, height: 10, borderRadius: 5, backgroundColor: "#ffffff" }} />
+              </View>
+            );
+          })}
+          {taps.map((tap) => {
+            const effect = getTapEffect(time - tap.at);
+            if (!effect) return null;
+            const struck = chart.notes[tap.noteId];
+            const centerX = tap.lane * laneWidth + laneWidth / 2;
+            const tone = tap.judgment === "PERFECT" ? "#ffe45c" : "#7ff3ff";
+            return (
+              <React.Fragment key={`tap-${tap.noteId}-${tap.lane}-${tap.at}`}>
+                {tap.kind === "tap" && struck && (
+                  <View
+                    style={{
+                      position: "absolute",
+                      left: tap.lane * laneWidth + 2,
+                      width: laneWidth - 4,
+                      top: targetY - tileHeight / 2 - (struck.time - time) * fallSpeed,
+                      height: tileHeight,
+                      borderRadius: 12,
+                      backgroundColor: "#9ff8ff",
+                      opacity: effect.ghostOpacity,
+                      transform: [{ scale: effect.ghostScale }],
+                    }}
+                  />
+                )}
+                <View
+                  style={{
+                    position: "absolute",
+                    left: centerX - effect.ringSize / 2,
+                    top: targetY - effect.ringSize / 2,
+                    width: effect.ringSize,
+                    height: effect.ringSize,
+                    borderRadius: effect.ringSize / 2,
+                    borderWidth: effect.ringWidth,
+                    borderColor: tone,
+                    opacity: effect.ringOpacity,
+                  }}
+                />
+                {effect.sparks.map((spark, index) => (
+                  <View
+                    key={index}
+                    style={{
+                      position: "absolute",
+                      left: centerX + spark.dx - spark.size / 2,
+                      top: targetY + spark.dy - spark.size / 2,
+                      width: spark.size,
+                      height: spark.size,
+                      borderRadius: spark.size / 2,
+                      backgroundColor: tone,
+                      opacity: spark.opacity,
+                    }}
+                  />
+                ))}
+              </React.Fragment>
+            );
+          })}
         </View>
+        {lastFlash?.judgment === "MISS" && (
+          <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#ff2d55", opacity: missOpacity, zIndex: 7 }} />
+        )}
         {lastFlash && state.lastJudgment && (
           <View pointerEvents="none" style={{ position: "absolute", top: targetY - tileHeight / 2 - 64, left: lastFlash.lane * laneWidth - laneWidth / 2, width: laneWidth * 2, alignItems: "center", zIndex: 6 }}>
             <Txt style={{ fontFamily: font.bold, letterSpacing: 1.2, fontSize: 22, textAlign: "center", color: judgmentColor, textShadowColor: "#00000099", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6, includeFontPadding: false }}>
@@ -352,7 +450,7 @@ function GameRound({
       <View pointerEvents="box-none" style={{ position: "absolute", top: Math.max(insets.top + 6, 12), left: 12, right: 12, zIndex: 10 }}>
         <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <RoundButton name="x" label="Leave session" onPress={() => { session.pause(); onClose(); }} />
-          <View pointerEvents="none" style={{ flex: 1, alignItems: "center" }}>
+          <View pointerEvents="none" style={{ flex: 1, alignItems: "center", transform: [{ scale: scorePop }] }}>
             <Txt style={{ fontFamily: font.bold, fontSize: 46, lineHeight: 50, color: "#ffffff", textShadowColor: "#00000080", textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 8, includeFontPadding: false }}>{formatNumber(state.score)}</Txt>
           </View>
           <RoundButton name={profile.settings.sound ? "volume-2" : "volume-x"} label={profile.settings.sound ? "Mute sound" : "Enable sound"} onPress={() => updateSettings({ sound: !profile.settings.sound })} />

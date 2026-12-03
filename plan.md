@@ -26,6 +26,10 @@ Os charts seguem uma grade de compassos (4 unidades rítmicas), não um espaçam
 
 Visual identidade "Neon Tiles": palco índigo em gradiente (`gradients.stage`), ciano para ação, rosa para combo e tiles duplos, dourado para estrelas, fonte sans pesada única. Botões são pílulas com borda inferior "pressionável". Gradientes usam `react-native-svg` (`Gradient` em `primitives.tsx`), sem dependência nova. Home = destaque + estatísticas + prateleira + lista; cada música mostra estrelas e recorde (`lib/ui/song-stats.ts`). Na arena, as estrelas da barra de progresso vêm de `getLiveStars` (progresso limita, precisão reduz, mesmos limiares de `getStars`).
 
+### Dinâmica da arena
+
+Toda animação é função do relógio da rodada (`lib/ui/board-fx.ts`), sem timers: congela na pausa e fica sincronizada com os tiles. Hold: a parte do tile que já passou da linha de acerto acende (`getHoldFill`; preencher pela base ficava fora da tela, pois a base desce) e a lane ganha brilho pulsante enquanto segurada. Toque certeiro: o tile vira um fantasma que some, anel e faíscas na linha, placar com "pop" (`getTapEffect`). Slides têm trilha ligando os pontos. Lanes seguradas acendem, o fundo pulsa na batida (`getBeatPulse`) e um erro dá flash vermelho.
+
 ## Estrutura
 
 - `lib/game/types.ts` e `engine.ts`: notas tap/hold/slide, chart Normal+Challenge, press/release/slide, timing, scoring, coroas e ratings puros.
